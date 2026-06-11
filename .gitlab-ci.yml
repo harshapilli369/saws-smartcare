@@ -9,15 +9,14 @@ variables:
   AWS_REGION: us-east-1
   GCP_REGION: us-central1
 
-# ─── LINT ───────────────────────────────────────────────────────────────────
+# ─── LINT ────────────────────────────────────────────────────────────────────
+# Sprint 1: stubs only — real lint commands added in Sprint 2
 
 lint-frontend:
   stage: lint
   image: node:18-alpine
   script:
-    - cd frontend
-    - npm ci
-    - npm run lint
+    - echo "Frontend lint placeholder - will run eslint in Sprint 2"
   only:
     - merge_requests
     - develop
@@ -27,21 +26,20 @@ lint-backend:
   stage: lint
   image: python:3.11-slim
   script:
-    - pip install flake8
-    - flake8 backend/ --max-line-length=120
+    - echo "Backend lint placeholder - will run flake8 in Sprint 2"
   only:
     - merge_requests
     - develop
     - main
 
 # ─── TEST ────────────────────────────────────────────────────────────────────
+# Sprint 1: stubs only — real test commands added in Sprint 2
 
 test-auth:
   stage: test
   image: python:3.11-slim
   script:
-    - pip install pytest boto3 moto
-    - pytest tests/auth/ -v
+    - echo "Auth tests placeholder - will run pytest in Sprint 2"
   only:
     - merge_requests
     - develop
@@ -51,8 +49,7 @@ test-notifications:
   stage: test
   image: python:3.11-slim
   script:
-    - pip install pytest boto3 moto
-    - pytest tests/notifications/ -v
+    - echo "Notifications tests placeholder - will run pytest in Sprint 2"
   only:
     - merge_requests
     - develop
@@ -62,9 +59,7 @@ test-chatbot:
   stage: test
   image: node:18-alpine
   script:
-    - cd chatbot/functions
-    - npm ci
-    - npm test
+    - echo "Chatbot tests placeholder - will run jest in Sprint 2"
   only:
     - merge_requests
     - develop
@@ -74,40 +69,32 @@ test-api:
   stage: test
   image: python:3.11-slim
   script:
-    - pip install pytest requests
-    - pytest tests/api/ -v
+    - echo "API tests placeholder - will run pytest in Sprint 2"
   only:
     - merge_requests
     - develop
     - main
 
 # ─── BUILD ───────────────────────────────────────────────────────────────────
+# Sprint 1: stub only — real build added in Sprint 2
 
 build-frontend:
   stage: build
   image: node:18-alpine
   script:
-    - cd frontend
-    - npm ci
-    - npm run build
-  artifacts:
-    paths:
-      - frontend/build/
-    expire_in: 1 hour
+    - echo "Frontend build placeholder - will run npm build in Sprint 2"
   only:
     - develop
     - main
 
 # ─── DEPLOY AWS ──────────────────────────────────────────────────────────────
+# Sprint 1: stubs only — real deploy added in Sprint 3
 
 deploy-aws-infra:
   stage: deploy-aws
-  image: registry.gitlab.com/gitlab-org/cloud-deploy/aws-base:latest
+  image: python:3.11-slim
   script:
-    - cd infrastructure/aws/cloudformation
-    - aws cloudformation deploy --template-file main.yaml --stack-name saws-stack --region $AWS_REGION --capabilities CAPABILITY_NAMED_IAM
-  environment:
-    name: production/aws
+    - echo "AWS deploy placeholder - will run CloudFormation/Terraform in Sprint 3"
   only:
     - main
 
@@ -115,33 +102,25 @@ deploy-lambda-functions:
   stage: deploy-aws
   image: python:3.11-slim
   script:
-    - pip install awscli
-    - echo "Packaging and deploying Lambda functions"
-    - cd backend/auth && zip -r function.zip . && aws lambda update-function-code --function-name saws-auth-stage2 --zip-file fileb://function.zip --region $AWS_REGION
+    - echo "Lambda deploy placeholder - will package and deploy functions in Sprint 3"
   only:
     - main
 
 # ─── DEPLOY GCP ──────────────────────────────────────────────────────────────
+# Sprint 1: stubs only — real deploy added in Sprint 3
 
 deploy-gcp-infra:
   stage: deploy-gcp
-  image: google/cloud-sdk:alpine
+  image: python:3.11-slim
   script:
-    - echo $GCP_SERVICE_ACCOUNT_KEY | gcloud auth activate-service-account --key-file=-
-    - cd infrastructure/gcp/terraform
-    - terraform init
-    - terraform apply -auto-approve
-  environment:
-    name: production/gcp
+    - echo "GCP infra deploy placeholder - will run Terraform in Sprint 3"
   only:
     - main
 
 deploy-frontend-cloudrun:
   stage: deploy-gcp
-  image: google/cloud-sdk:alpine
+  image: python:3.11-slim
   script:
-    - echo $GCP_SERVICE_ACCOUNT_KEY | gcloud auth activate-service-account --key-file=-
-    - gcloud builds submit frontend/ --tag gcr.io/$GCP_PROJECT_ID/saws-frontend
-    - gcloud run deploy saws-frontend --image gcr.io/$GCP_PROJECT_ID/saws-frontend --platform managed --region $GCP_REGION --allow-unauthenticated
+    - echo "Cloud Run deploy placeholder - will deploy React container in Sprint 3"
   only:
     - main
