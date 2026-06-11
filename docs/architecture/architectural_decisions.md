@@ -192,3 +192,67 @@ The current architecture is based on several assumptions:
 
 These assumptions will be validated with stakeholders during subsequent development phases.
 
+# 7. Risks and Open Questions
+
+Several risks and unresolved questions were identified during architectural planning.
+
+## Cross-Cloud Data Synchronization
+
+The event-driven appointment mirror represents the most critical integration point in the system.
+
+Any synchronization failure could affect both chatbot functionality and analytics reporting.
+
+## Sentiment Analysis Processing
+
+The team must determine whether sentiment analysis should occur:
+
+Immediately after each feedback submission, or
+In periodic batch-processing jobs.
+
+This decision impacts operational cost, system complexity, and dashboard freshness.
+
+## Real-Time Chat Feature
+
+The project specification includes a real-time communication feature.
+
+The team must determine whether this functionality will be implemented as part of the core deliverable or treated as an advanced enhancement.
+
+## Identity and Access Management
+
+A formal strategy for managing credentials and permissions across AWS and Google Cloud environments remains under discussion.
+
+## Analytics Platform Selection
+
+The team currently favors Google Looker Studio because of its proximity to the analytics module and Firestore data.
+
+However, Amazon QuickSight remains under evaluation.
+
+# 8. Cost and Security Considerations
+
+Cost efficiency and security were important factors influencing architectural decisions.
+
+## Cost Considerations
+
+Grouping related modules within the same cloud environment reduces:
+
+- Cross-cloud network traffic.
+- Data transfer charges.
+- Request latency.
+
+The event-driven synchronization model also minimizes unnecessary cloud-to-cloud communication.
+
+## Security Considerations
+
+Authentication remains entirely within AWS Cognito, reducing the complexity of cross-cloud identity validation.
+
+Additionally, only limited appointment information is replicated to Google Cloud, minimizing the amount of sensitive data transferred across cloud boundaries and reducing overall exposure risk.
+
+# Conclusion
+
+The architectural decisions presented in this document were guided by three primary objectives:
+
+- Satisfying the project's multi-cloud deployment requirements.
+- Maintaining strong module cohesion and system simplicity.
+- Minimizing cross-cloud complexity while preserving scalability and security.
+
+The resulting architecture achieves a balanced distribution between AWS and Google Cloud, introduces a controlled and well-defined integration strategy, and provides a solid foundation for detailed design and implementation activities in future development sprints.
