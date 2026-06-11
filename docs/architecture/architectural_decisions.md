@@ -1,0 +1,258 @@
+# Architecture Decisions - SAWS (SmartCare Appointment & Wellness System)
+
+This document records the architectural decisions made during Sprint 1, the alternatives we considered and rejected, the assumptions we are working under, and the open questions and risks we have identified. It complements the Sprint 1
+report: the report states *what* the architecture is, while this document captures *why* we chose it and *what is still open*.
+
+## 1. Design Constraints and Requirements
+
+Before selecting technologies and defining the system architecture, the team reviewed the project requirements to determine which components were mandatory and which allowed flexibility in implementation.
+
+### Mandatory Components
+
+The following technologies were explicitly required by the project specification:
+
+- AWS Cognito for user authentication and multi-factor authentication.
+- AWS SNS and SQS for notification delivery and asynchronous notification processing.
+- Google Cloud Pub/Sub for message passing between services.
+
+Because both AWS and Google Cloud services are mandated, the system inherently operates in a multi-cloud environment.
+
+### Flexible Components
+
+Several architectural components were left to the team's discretion:
+
+- Chatbot platform (AWS Lex or Google Dialogflow)
+- Sentiment analysis service (AWS Comprehend or Google Natural Language API)
+- Analytics and reporting tools (Amazon QuickSight or Google Looker Studio)
+- Deployment platform (AWS Fargate or Google Cloud Run)
+- Database technologies (DynamoDB or Firestore)
+
+The decisions discussed in the following sections focus on these configurable elements.
+
+# 2. Multi-Cloud Distribution Strategy
+
+One of the most significant architectural decisions involved determining how system modules should be distributed across AWS and Google Cloud Platform.
+
+After evaluating multiple alternatives, the team adopted a balanced deployment strategy in which the six major system modules are distributed evenly across both cloud providers.
+
+## Final Distribution
+
+### AWS
+Authentication and Multi-Factor Authentication
+Notification Services
+Appointment Management and Scheduling Data
+
+### Google Cloud Platform
+Chatbot Services
+Message Passing Services
+Analytics and Reporting Services
+Frontend Deployment
+
+### Rationale
+Rather than distributing individual services across clouds, the team chose to keep complete modules together within a single cloud environment.
+
+This approach provides several advantages:
+
+- Reduced cross-cloud communication.
+- Lower network latency.
+- Simplified identity and access management.
+- Easier maintenance and troubleshooting.
+- Better data locality between related services.
+
+By keeping module components together, each module can use a common runtime environment and data store, reducing unnecessary complexity.
+
+### Alternative Considered
+
+The team also considered an AWS-heavy architecture where most services would reside on AWS and Google Cloud would only host the mandatory Pub/Sub service.
+
+Although this option would simplify deployment and reduce integration complexity, it could be interpreted as only minimally satisfying the multi-cloud requirement. Since demonstrating meaningful **multi-cloud integration** is an important project objective, the balanced distribution was selected.
+
+### Decision Outcome
+
+The balanced architecture provides clear evidence of multi-cloud deployment while maintaining manageable integration complexity. The team believes this approach offers the best balance between technical simplicity and project requirements.
+
+# 3. Chatbot Platform Selection
+
+The chatbot is responsible for assisting users with appointment inquiries, providing support information, and forwarding patient concerns to healthcare coordinators.
+
+After evaluating AWS Lex and Google Dialogflow, the team selected Google Dialogflow.
+
+### Reasons for Selecting Dialogflow
+
+The chatbot works closely with the messaging subsystem, which is already built around Google Cloud Pub/Sub.
+
+By placing both services within Google Cloud:
+
+- Dialogflow can communicate directly with Pub/Sub.
+- Cloud Functions can process chatbot-generated events locally.
+- Firestore can be used as a shared storage layer.
+- Cross-cloud communication for concern forwarding is eliminated.
+
+This creates a streamlined workflow in which patient concerns submitted through the chatbot can be immediately forwarded to coordinators through the messaging infrastructure.
+
+### Trade-Off
+
+The chatbot occasionally requires appointment information, which is maintained on AWS.
+
+As a result, appointment data must be made available to Google Cloud services. The team accepted this trade-off because it introduces only a single cross-cloud integration point while preserving strong cohesion between the chatbot and messaging modules.
+
+# 4. Cross-Cloud Appointment Data Integration
+
+A key architectural challenge arises because appointment records are stored in AWS DynamoDB, while both the chatbot and analytics services operate within Google Cloud.
+
+### Problem Statement
+
+The chatbot requires appointment details to support appointment lookup functionality, and the analytics module requires appointment data for reporting and trend analysis.
+
+The team evaluated two possible solutions.
+
+### Option 1: Live Cross-Cloud API Calls
+
+Under this approach, Google Cloud services would directly call AWS APIs whenever appointment information was needed.
+
+### Advantages
+- Data is always retrieved from the authoritative source.
+- No duplicate data storage.
+
+### Disadvantages
+- Increased network latency.
+- Higher dependency on cloud-to-cloud connectivity.
+- More complex credential management.
+- Greater risk of service disruption if either cloud experiences connectivity issues.
+
+### Option 2: Event-Driven Data Mirror (Selected)
+
+The **chosen** solution uses an event-driven architecture.
+
+Whenever an appointment is created or updated in AWS:
+
+- An event is generated.
+- A serverless AWS component processes the event.
+- A lightweight appointment record is replicated to Firestore.
+- Google Cloud services access the local Firestore copy.
+
+### Reasons for Selection
+
+This approach offers several advantages:
+
+- Improved resilience.
+- Reduced latency for chatbot and analytics operations.
+- Fewer real-time dependencies between clouds.
+- Simplified authentication requirements.
+- Easier demonstration and testing during project evaluation.
+
+Only essential appointment information is replicated, ensuring that AWS remains the authoritative source of appointment data while Google Cloud maintains a lightweight read-only representation.
+
+This integration point is considered the most critical component of the system and will receive additional testing and validation in future sprints.
+
+# 5. Design Enhancements Identified for Future Iterations
+
+During architectural review sessions, several improvements were identified that require further refinement in Sprint 2.
+
+### Dedicated Booking Service
+
+The booking process currently appears simplified in the high-level architecture.
+
+A dedicated booking service will be introduced to:
+
+- Validate appointment availability.
+- Create appointment requests.
+- Store appointments with an initial pending status.
+- Trigger downstream processing.
+
+Separating booking logic from notification processing improves maintainability and follows the principle of separation of concerns.
+
+### Coordinator Approval Workflow
+
+The project requires coordinators to approve or reject appointment requests.
+
+A dedicated approval workflow will therefore be designed to:
+
+- Update appointment status.
+- Trigger confirmation notifications.
+- Trigger cancellation notifications when necessary.
+- Maintain a complete audit trail of appointment decisions.
+- DynamoDB Data Organization
+
+The architecture diagram currently represents user and appointment storage separately.
+
+In implementation, both datasets will exist as individual tables within a single DynamoDB service rather than separate database instances.
+
+This clarification will be reflected in future architectural diagrams.
+
+# 6. Key Assumptions
+
+The current architecture is based on several assumptions:
+
+- User authentication tokens are managed by the frontend after successful login.
+- Backend services trust validated Cognito-issued tokens.
+- The Caesar cipher security feature stores a user-specific shift value alongside account data.
+- Coordinator assignment for patient concerns is performed randomly, as specified in project requirements.
+- Analytics dashboards are accessible to all user roles, including guests.
+
+These assumptions will be validated with stakeholders during subsequent development phases.
+
+# 7. Risks and Open Questions
+
+Several risks and unresolved questions were identified during architectural planning.
+
+## Cross-Cloud Data Synchronization
+
+The event-driven appointment mirror represents the most critical integration point in the system.
+
+Any synchronization failure could affect both chatbot functionality and analytics reporting.
+
+## Sentiment Analysis Processing
+
+The team must determine whether sentiment analysis should occur:
+
+Immediately after each feedback submission, or
+In periodic batch-processing jobs.
+
+This decision impacts operational cost, system complexity, and dashboard freshness.
+
+## Real-Time Chat Feature
+
+The project specification includes a real-time communication feature.
+
+The team must determine whether this functionality will be implemented as part of the core deliverable or treated as an advanced enhancement.
+
+## Identity and Access Management
+
+A formal strategy for managing credentials and permissions across AWS and Google Cloud environments remains under discussion.
+
+## Analytics Platform Selection
+
+The team currently favors Google Looker Studio because of its proximity to the analytics module and Firestore data.
+
+However, Amazon QuickSight remains under evaluation.
+
+# 8. Cost and Security Considerations
+
+Cost efficiency and security were important factors influencing architectural decisions.
+
+## Cost Considerations
+
+Grouping related modules within the same cloud environment reduces:
+
+- Cross-cloud network traffic.
+- Data transfer charges.
+- Request latency.
+
+The event-driven synchronization model also minimizes unnecessary cloud-to-cloud communication.
+
+## Security Considerations
+
+Authentication remains entirely within AWS Cognito, reducing the complexity of cross-cloud identity validation.
+
+Additionally, only limited appointment information is replicated to Google Cloud, minimizing the amount of sensitive data transferred across cloud boundaries and reducing overall exposure risk.
+
+# Conclusion
+
+The architectural decisions presented in this document were guided by three primary objectives:
+
+- Satisfying the project's multi-cloud deployment requirements.
+- Maintaining strong module cohesion and system simplicity.
+- Minimizing cross-cloud complexity while preserving scalability and security.
+
+The resulting architecture achieves a balanced distribution between AWS and Google Cloud, introduces a controlled and well-defined integration strategy, and provides a solid foundation for detailed design and implementation activities in future development sprints.
