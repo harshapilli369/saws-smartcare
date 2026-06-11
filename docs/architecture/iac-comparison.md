@@ -2,8 +2,31 @@
 
 ## Overview
 
-SAWS uses a multi-cloud architecture (AWS + GCP). This document compares the three IaC options
-and explains which is used for which layer.
+SAWS is a multi-cloud serverless application deployed across AWS and GCP. Managing cloud
+resources manually is error-prone and not repeatable, especially across two cloud providers.
+Infrastructure as Code (IaC) solves this by defining all cloud resources (databases, queues,
+functions, containers) in version-controlled configuration files that can be reviewed, tested,
+and deployed automatically through the CI/CD pipeline.
+
+This document compares the three IaC tools considered for SAWS and explains which is used
+for which layer.
+
+---
+
+## Side-by-Side Comparison
+
+| Feature | CloudFormation | Terraform | Deployment Manager |
+|---------|---------------|-----------|-------------------|
+| Cloud support | AWS only | AWS + GCP + others | GCP only |
+| Language | YAML / JSON | HCL | YAML + Jinja2 |
+| State management | Managed by AWS | Remote backend (S3/GCS) | Managed by GCP |
+| Drift detection | Yes | Yes (`terraform plan`) | Limited |
+| CI/CD integration | AWS CodePipeline / GitLab | Any CI tool | GCP Cloud Build / GitLab |
+| Community support | Large | Very large | Small |
+| Cost | Free | Free (open source) | Free |
+| Learning curve | Medium | Medium | Medium |
+
+---
 
 ---
 
@@ -96,3 +119,30 @@ and explains which is used for which layer.
 
 **Primary recommendation**: Use **Terraform** for both clouds to keep infrastructure in one place
 and simplify CI/CD pipeline (`deploy-aws` and `deploy-gcp` stages can share tooling).
+
+---
+
+## How IaC Fits Into the SAWS CI/CD Pipeline
+
+The `.gitlab-ci.yml` pipeline includes dedicated deploy stages that run IaC automatically:
+
+```
+push to main
+    → lint & test
+    → build React container
+    → deploy-aws: terraform apply (AWS resources)
+    → deploy-gcp: terraform apply (GCP resources)
+```
+
+This means every merge to `main` automatically provisions or updates cloud infrastructure,
+eliminating manual console work.
+
+---
+
+## References
+
+- AWS CloudFormation Documentation: https://docs.aws.amazon.com/cloudformation/
+- Terraform AWS Provider: https://registry.terraform.io/providers/hashicorp/aws/latest/docs
+- Terraform Google Provider: https://registry.terraform.io/providers/hashicorp/google/latest/docs
+- GCP Deployment Manager Documentation: https://cloud.google.com/deployment-manager/docs
+- Terraform vs CloudFormation comparison: https://developer.hashicorp.com/terraform/intro/vs/cloudformation
