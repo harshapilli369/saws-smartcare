@@ -1,7 +1,7 @@
 # SmartCare Appointment and Wellness System (SAWS)
 
 **Course**: CSCI 5410/S26 — Dalhousie University  
-**Team Size**: ~6 Members  
+**Team Size**: ~7 Members  
 **Project Leader**: TA - Prashant Rawat
 
 ## Overview
