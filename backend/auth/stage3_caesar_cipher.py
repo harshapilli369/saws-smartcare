@@ -1,19 +1,24 @@
 import json
+import os
 import boto3
 
-dynamodb = boto3.resource('dynamodb')
-table = dynamodb.Table('saws-users')
+from cipher_utils import CIPHER_SHIFT, caesar_decode
+from mfa_session import clear_session, session_is_valid
 
-CIPHER_SHIFT = 3  # Caesar cipher shift value
+dynamodb = boto3.resource('dynamodb')
+table = dynamodb.Table(os.environ.get('USERS_TABLE_NAME', 'saws-users'))
+sqs = boto3.client('sqs')
+NOTIFICATIONS_QUEUE_URL = os.environ.get('NOTIFICATIONS_QUEUE_URL', '')
 
 
 def lambda_handler(event, context):
     body = json.loads(event.get('body', '{}'))
     user_id = body.get('userId')
+    mfa_token = body.get('mfaToken')
     cipher_input = body.get('cipherCode', '').strip().upper()
 
-    if not user_id or not cipher_input:
-        return _response(400, {'message': 'userId and cipherCode are required'})
+    if not user_id or not mfa_token or not cipher_input:
+        return _response(400, {'message': 'userId, mfaToken and cipherCode are required'})
 
     result = table.get_item(Key={'userId': user_id})
     user = result.get('Item')
@@ -21,24 +26,34 @@ def lambda_handler(event, context):
     if not user:
         return _response(404, {'message': 'User not found'})
 
-    stored_code = user.get('cipherKey', '')
-    decoded = _caesar_decode(cipher_input, CIPHER_SHIFT)
+    if not session_is_valid(user, mfa_token, expected_stage=2):
+        return _response(401, {'message': 'Invalid or expired login session, please sign in again'})
 
-    if decoded != stored_code:
+    decoded = caesar_decode(cipher_input, CIPHER_SHIFT)
+    if decoded != user.get('cipherKey', ''):
         return _response(401, {'message': 'Invalid cipher code'})
 
-    return _response(200, {'message': 'Authentication successful', 'userId': user_id})
+    clear_session(table, user_id)
+    tokens = user.get('pendingTokens', {})
+    _notify_login(user_id)
+
+    return _response(200, {
+        'message': 'Authentication successful',
+        'userId': user_id,
+        'role': user.get('role'),
+        'idToken': tokens.get('idToken'),
+        'accessToken': tokens.get('accessToken'),
+        'refreshToken': tokens.get('refreshToken'),
+    })
 
 
-def _caesar_decode(text, shift):
-    result = []
-    for char in text:
-        if char.isalpha():
-            base = ord('A') if char.isupper() else ord('a')
-            result.append(chr((ord(char) - base - shift) % 26 + base))
-        else:
-            result.append(char)
-    return ''.join(result)
+def _notify_login(user_id):
+    if not NOTIFICATIONS_QUEUE_URL:
+        return
+    sqs.send_message(
+        QueueUrl=NOTIFICATIONS_QUEUE_URL,
+        MessageBody=json.dumps({'action': 'LOGIN', 'patientId': user_id}),
+    )
 
 
 def _response(status_code, body):
