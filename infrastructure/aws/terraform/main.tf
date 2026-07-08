@@ -50,13 +50,16 @@ resource "aws_cognito_user_pool_client" "web" {
 }
 
 # ── DynamoDB ──────────────────────────────────────────────────────────────────
+# Users table holds profile data only (name, contact info). Auth mechanics
+# (security Q&A, Caesar cipher, session state) live in the authentication
+# module's own UserSecurity/AuthSessions tables, joined on `username`.
 resource "aws_dynamodb_table" "users" {
   name         = "saws-users-${var.environment}"
   billing_mode = "PAY_PER_REQUEST"
-  hash_key     = "userId"
+  hash_key     = "username"
 
   attribute {
-    name = "userId"
+    name = "username"
     type = "S"
   }
 }
@@ -72,13 +75,30 @@ resource "aws_dynamodb_table" "appointments" {
   }
 
   attribute {
-    name = "patientId"
+    name = "patientUsername"
+    type = "S"
+  }
+
+  attribute {
+    name = "status"
+    type = "S"
+  }
+
+  attribute {
+    name = "date"
     type = "S"
   }
 
   global_secondary_index {
-    name            = "patientId-index"
-    hash_key        = "patientId"
+    name            = "patientUsername-index"
+    hash_key        = "patientUsername"
+    projection_type = "ALL"
+  }
+
+  global_secondary_index {
+    name            = "status-date-index"
+    hash_key        = "status"
+    range_key       = "date"
     projection_type = "ALL"
   }
 }
@@ -91,6 +111,95 @@ resource "aws_dynamodb_table" "services" {
   attribute {
     name = "serviceId"
     type = "S"
+  }
+}
+
+resource "aws_dynamodb_table" "feedback" {
+  name         = "saws-feedback-${var.environment}"
+  billing_mode = "PAY_PER_REQUEST"
+  hash_key     = "feedbackId"
+
+  attribute {
+    name = "feedbackId"
+    type = "S"
+  }
+
+  attribute {
+    name = "patientUsername"
+    type = "S"
+  }
+
+  attribute {
+    name = "serviceId"
+    type = "S"
+  }
+
+  global_secondary_index {
+    name            = "patientUsername-index"
+    hash_key        = "patientUsername"
+    projection_type = "ALL"
+  }
+
+  global_secondary_index {
+    name            = "serviceId-index"
+    hash_key        = "serviceId"
+    projection_type = "ALL"
+  }
+}
+
+resource "aws_dynamodb_table" "auth_logs" {
+  name         = "saws-auth-logs-${var.environment}"
+  billing_mode = "PAY_PER_REQUEST"
+  hash_key     = "logId"
+
+  attribute {
+    name = "logId"
+    type = "S"
+  }
+
+  attribute {
+    name = "username"
+    type = "S"
+  }
+
+  attribute {
+    name = "createdAt"
+    type = "S"
+  }
+
+  global_secondary_index {
+    name            = "username-index"
+    hash_key        = "username"
+    range_key       = "createdAt"
+    projection_type = "ALL"
+  }
+}
+
+resource "aws_dynamodb_table" "appointment_logs" {
+  name         = "saws-appointment-logs-${var.environment}"
+  billing_mode = "PAY_PER_REQUEST"
+  hash_key     = "logId"
+
+  attribute {
+    name = "logId"
+    type = "S"
+  }
+
+  attribute {
+    name = "appointmentId"
+    type = "S"
+  }
+
+  attribute {
+    name = "createdAt"
+    type = "S"
+  }
+
+  global_secondary_index {
+    name            = "appointmentId-index"
+    hash_key        = "appointmentId"
+    range_key       = "createdAt"
+    projection_type = "ALL"
   }
 }
 
