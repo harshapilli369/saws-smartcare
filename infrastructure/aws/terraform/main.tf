@@ -65,39 +65,6 @@ resource "aws_dynamodb_table" "users" {
   }
 }
 
-resource "aws_dynamodb_table" "appointments" {
-  name         = "saws-appointments-${var.environment}"
-  billing_mode = "PAY_PER_REQUEST"
-  hash_key     = "appointmentId"
-
-  attribute {
-    name = "appointmentId"
-    type = "S"
-  }
-
-  attribute {
-    name = "patientId"
-    type = "S"
-  }
-
-  global_secondary_index {
-    name            = "patientId-index"
-    hash_key        = "patientId"
-    projection_type = "ALL"
-  }
-}
-
-resource "aws_dynamodb_table" "services" {
-  name         = "saws-services-${var.environment}"
-  billing_mode = "PAY_PER_REQUEST"
-  hash_key     = "serviceId"
-
-  attribute {
-    name = "serviceId"
-    type = "S"
-  }
-}
-
 # ── SQS ───────────────────────────────────────────────────────────────────────
 resource "aws_sqs_queue" "appointments" {
   name                       = "saws-appointment-queue-${var.environment}"
