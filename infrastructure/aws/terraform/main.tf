@@ -5,6 +5,10 @@ terraform {
       source  = "hashicorp/aws"
       version = "~> 5.0"
     }
+    archive = {
+      source  = "hashicorp/archive"
+      version = "~> 2.4"
+    }
   }
   backend "s3" {
     bucket = "saws-terraform-state"
@@ -47,51 +51,6 @@ resource "aws_cognito_user_pool_client" "web" {
     "ALLOW_USER_PASSWORD_AUTH",
     "ALLOW_REFRESH_TOKEN_AUTH",
   ]
-}
-
-# ── DynamoDB ──────────────────────────────────────────────────────────────────
-resource "aws_dynamodb_table" "users" {
-  name         = "saws-users-${var.environment}"
-  billing_mode = "PAY_PER_REQUEST"
-  hash_key     = "userId"
-
-  attribute {
-    name = "userId"
-    type = "S"
-  }
-}
-
-resource "aws_dynamodb_table" "appointments" {
-  name         = "saws-appointments-${var.environment}"
-  billing_mode = "PAY_PER_REQUEST"
-  hash_key     = "appointmentId"
-
-  attribute {
-    name = "appointmentId"
-    type = "S"
-  }
-
-  attribute {
-    name = "patientId"
-    type = "S"
-  }
-
-  global_secondary_index {
-    name            = "patientId-index"
-    hash_key        = "patientId"
-    projection_type = "ALL"
-  }
-}
-
-resource "aws_dynamodb_table" "services" {
-  name         = "saws-services-${var.environment}"
-  billing_mode = "PAY_PER_REQUEST"
-  hash_key     = "serviceId"
-
-  attribute {
-    name = "serviceId"
-    type = "S"
-  }
 }
 
 # ── SQS ───────────────────────────────────────────────────────────────────────
