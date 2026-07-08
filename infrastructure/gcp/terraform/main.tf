@@ -5,6 +5,12 @@ terraform {
       source  = "hashicorp/google"
       version = "~> 5.0"
     }
+    # used by messaging.tf to zip the Cloud Function sources (a module may
+    # only declare required_providers once, so it lives here)
+    archive = {
+      source  = "hashicorp/archive"
+      version = "~> 2.4"
+    }
   }
   backend "gcs" {
     bucket = "saws-terraform-state-gcp"
@@ -28,45 +34,8 @@ resource "google_firestore_database" "saws" {
   type        = "FIRESTORE_NATIVE"
 }
 
-# ── Pub/Sub (Message Passing) ─────────────────────────────────────────────────
-resource "google_pubsub_topic" "patient_concerns" {
-  name = "saws-patient-concerns-${var.environment}"
-}
-
-resource "google_pubsub_subscription" "coordinator_sub" {
-  name  = "saws-coordinator-subscription-${var.environment}"
-  topic = google_pubsub_topic.patient_concerns.name
-
-  ack_deadline_seconds = 30
-
-  push_config {
-    push_endpoint = google_cloudfunctions2_function.message_handler.service_config[0].uri
-  }
-}
-
 # ── Cloud Functions ───────────────────────────────────────────────────────────
-resource "google_cloudfunctions2_function" "message_handler" {
-  name     = "saws-message-handler-${var.environment}"
-  location = var.gcp_region
-
-  build_config {
-    runtime     = "nodejs20"
-    entry_point = "handleMessage"
-    source {
-      storage_source {
-        bucket = google_storage_bucket.functions.name
-        object = "messaging/function.zip"
-      }
-    }
-  }
-
-  service_config {
-    max_instance_count = 10
-    available_memory   = "256M"
-    timeout_seconds    = 60
-  }
-}
-
+# (messaging's Pub/Sub + functions live in module-owned messaging.tf)
 resource "google_cloudfunctions2_function" "chatbot_fulfillment" {
   name     = "saws-chatbot-fulfillment-${var.environment}"
   location = var.gcp_region
