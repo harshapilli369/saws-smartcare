@@ -1,58 +1,73 @@
+import base64
 import json
 import os
 import boto3
 
-from cipher_utils import CIPHER_SHIFT, caesar_decode
-from mfa_session import clear_session, session_is_valid
+from auth_sessions import delete_session, get_active_session, mark_fully_authenticated
+from hashing_utils import hash_text
 
 dynamodb = boto3.resource('dynamodb')
-table = dynamodb.Table(os.environ.get('USERS_TABLE_NAME', 'saws-users'))
+security_table = dynamodb.Table(os.environ.get('USER_SECURITY_TABLE_NAME', 'UserSecurity'))
+sessions_table = dynamodb.Table(os.environ.get('AUTH_SESSIONS_TABLE_NAME', 'AuthSessions'))
 sqs = boto3.client('sqs')
 NOTIFICATIONS_QUEUE_URL = os.environ.get('NOTIFICATIONS_QUEUE_URL', '')
 
 
 def lambda_handler(event, context):
     body = json.loads(event.get('body', '{}'))
-    user_id = body.get('userId')
-    mfa_token = body.get('mfaToken')
-    cipher_input = body.get('cipherCode', '').strip().upper()
+    session_id = body.get('sessionId')
+    answer = body.get('cipherAnswer', '').strip().upper()
 
-    if not user_id or not mfa_token or not cipher_input:
-        return _response(400, {'message': 'userId, mfaToken and cipherCode are required'})
+    if not session_id or not answer:
+        return _response(400, {'message': 'sessionId and cipherAnswer are required'})
 
-    result = table.get_item(Key={'userId': user_id})
-    user = result.get('Item')
-
-    if not user:
-        return _response(404, {'message': 'User not found'})
-
-    if not session_is_valid(user, mfa_token, expected_stage=2):
+    session = get_active_session(sessions_table, session_id)
+    if not session or not session.get('stage2Done') or session.get('stage3Done'):
         return _response(401, {'message': 'Invalid or expired login session, please sign in again'})
 
-    decoded = caesar_decode(cipher_input, CIPHER_SHIFT)
-    if decoded != user.get('cipherKey', ''):
+    security = security_table.get_item(Key={'username': session['username']}).get('Item')
+    if not security:
+        return _response(404, {'message': 'User profile not found'})
+
+    if hash_text(answer) != security.get('caesarAnswerHash'):
         return _response(401, {'message': 'Invalid cipher code'})
 
-    clear_session(table, user_id)
-    tokens = user.get('pendingTokens', {})
-    _notify_login(user_id)
+    mark_fully_authenticated(sessions_table, session_id)
+    tokens = session.get('pendingTokens', {})
+    role = _role_from_id_token(tokens.get('idToken', ''))
+    delete_session(sessions_table, session_id)
+    _notify_login(session['username'])
 
     return _response(200, {
         'message': 'Authentication successful',
-        'userId': user_id,
-        'role': user.get('role'),
+        'username': session['username'],
+        'role': role,
         'idToken': tokens.get('idToken'),
         'accessToken': tokens.get('accessToken'),
         'refreshToken': tokens.get('refreshToken'),
     })
 
 
-def _notify_login(user_id):
+def _role_from_id_token(id_token):
+    """Cognito issued this token to us directly moments ago in this same
+    request chain, so reading its claims without re-verifying the signature
+    is safe here — it never came from the client."""
+    try:
+        payload = id_token.split('.')[1]
+        payload += '=' * (-len(payload) % 4)
+        claims = json.loads(base64.urlsafe_b64decode(payload))
+        groups = claims.get('cognito:groups') or []
+        return groups[0] if groups else None
+    except (IndexError, ValueError):
+        return None
+
+
+def _notify_login(username):
     if not NOTIFICATIONS_QUEUE_URL:
         return
     sqs.send_message(
         QueueUrl=NOTIFICATIONS_QUEUE_URL,
-        MessageBody=json.dumps({'action': 'LOGIN', 'patientId': user_id}),
+        MessageBody=json.dumps({'action': 'LOGIN', 'patientId': username}),
     )
 
 

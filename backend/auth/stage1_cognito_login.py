@@ -2,56 +2,46 @@ import json
 import os
 import boto3
 
-from mfa_session import start_session
+from auth_sessions import create_session
 
 cognito = boto3.client('cognito-idp')
 dynamodb = boto3.resource('dynamodb')
-table = dynamodb.Table(os.environ.get('USERS_TABLE_NAME', 'saws-users'))
+security_table = dynamodb.Table(os.environ.get('USER_SECURITY_TABLE_NAME', 'UserSecurity'))
+sessions_table = dynamodb.Table(os.environ.get('AUTH_SESSIONS_TABLE_NAME', 'AuthSessions'))
 CLIENT_ID = os.environ.get('COGNITO_CLIENT_ID', '')
 
 
 def lambda_handler(event, context):
     body = json.loads(event.get('body', '{}'))
-    user_id = body.get('userId', '').strip()
+    username = body.get('username', '').strip().lower()
     password = body.get('password', '')
 
-    if not user_id or not password:
-        return _response(400, {'message': 'userId and password are required'})
+    if not username or not password:
+        return _response(400, {'message': 'username and password are required'})
 
     try:
         auth_result = cognito.initiate_auth(
             ClientId=CLIENT_ID,
             AuthFlow='USER_PASSWORD_AUTH',
-            AuthParameters={'USERNAME': user_id, 'PASSWORD': password},
+            AuthParameters={'USERNAME': username, 'PASSWORD': password},
         )['AuthenticationResult']
     except (cognito.exceptions.NotAuthorizedException, cognito.exceptions.UserNotFoundException):
         return _response(401, {'message': 'Invalid credentials'})
 
-    attributes = cognito.get_user(AccessToken=auth_result['AccessToken'])['UserAttributes']
-    sub = next(a['Value'] for a in attributes if a['Name'] == 'sub')
-
-    profile = table.get_item(Key={'userId': sub}).get('Item')
-    if not profile:
+    security = security_table.get_item(Key={'username': username}).get('Item')
+    if not security:
         return _response(404, {'message': 'User profile not found'})
 
-    # Withhold the real Cognito tokens until stage 3 passes; stash them on the profile for now.
-    table.update_item(
-        Key={'userId': sub},
-        UpdateExpression='SET pendingTokens = :p',
-        ExpressionAttributeValues={':p': {
-            'idToken': auth_result['IdToken'],
-            'accessToken': auth_result['AccessToken'],
-            'refreshToken': auth_result['RefreshToken'],
-        }},
-    )
-    mfa_token, expires_at = start_session(table, sub)
+    session_id = create_session(sessions_table, username, {
+        'idToken': auth_result['IdToken'],
+        'accessToken': auth_result['AccessToken'],
+        'refreshToken': auth_result['RefreshToken'],
+    })
 
     return _response(200, {
         'message': 'Stage 1 passed',
-        'userId': sub,
-        'mfaToken': mfa_token,
-        'expiresAt': expires_at,
-        'securityQuestion': profile.get('securityQuestion'),
+        'sessionId': session_id,
+        'securityQuestion': security.get('securityQuestion'),
     })
 
 

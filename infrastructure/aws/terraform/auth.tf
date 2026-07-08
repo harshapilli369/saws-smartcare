@@ -27,10 +27,39 @@ resource "aws_cognito_user_group" "coordinators" {
   user_pool_id = aws_cognito_user_pool.saws.id
 }
 
+# ── DynamoDB (auth-owned tables only — the Users profile table belongs to a
+# different module) ────────────────────────────────────────────────────────────
+resource "aws_dynamodb_table" "user_security" {
+  name         = "UserSecurity"
+  billing_mode = "PAY_PER_REQUEST"
+  hash_key     = "username"
+
+  attribute {
+    name = "username"
+    type = "S"
+  }
+}
+
+resource "aws_dynamodb_table" "auth_sessions" {
+  name         = "AuthSessions"
+  billing_mode = "PAY_PER_REQUEST"
+  hash_key     = "sessionId"
+
+  attribute {
+    name = "sessionId"
+    type = "S"
+  }
+
+  ttl {
+    attribute_name = "expiresAt"
+    enabled        = true
+  }
+}
+
 # ── Lambda packaging ──────────────────────────────────────────────────────────
-# All auth lambdas import shared siblings (cipher_utils.py, mfa_session.py) as
-# top-level modules, so they're bundled into one flat zip and each function
-# just points at a different handler within it.
+# All auth lambdas import shared siblings (cipher_utils.py, hashing_utils.py,
+# auth_sessions.py) as top-level modules, so they're bundled into one flat zip
+# and each function just points at a different handler within it.
 data "archive_file" "auth_lambdas" {
   type        = "zip"
   source_dir  = "${path.module}/../../../backend/auth"
@@ -40,10 +69,11 @@ data "archive_file" "auth_lambdas" {
 
 locals {
   auth_lambda_env = {
-    USERS_TABLE_NAME        = aws_dynamodb_table.users.name
-    COGNITO_USER_POOL_ID    = aws_cognito_user_pool.saws.id
-    COGNITO_CLIENT_ID       = aws_cognito_user_pool_client.web.id
-    NOTIFICATIONS_QUEUE_URL = aws_sqs_queue.appointments.url
+    USER_SECURITY_TABLE_NAME = aws_dynamodb_table.user_security.name
+    AUTH_SESSIONS_TABLE_NAME = aws_dynamodb_table.auth_sessions.name
+    COGNITO_USER_POOL_ID     = aws_cognito_user_pool.saws.id
+    COGNITO_CLIENT_ID        = aws_cognito_user_pool_client.web.id
+    NOTIFICATIONS_QUEUE_URL  = aws_sqs_queue.appointments.url
   }
 }
 

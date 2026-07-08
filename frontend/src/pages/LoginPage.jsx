@@ -3,13 +3,13 @@ import { Link, useNavigate } from 'react-router-dom';
 import { authAPI } from '../services/api';
 
 // 3-stage sequential MFA login: Cognito password -> security Q/A -> Caesar cipher.
-// Each stage's response carries the mfaToken the next stage must present, so a
+// Each stage's response carries the sessionId the next stage must present, so a
 // client can't skip ahead to a later stage without passing the one before it.
 export default function LoginPage() {
   const navigate = useNavigate();
   const [stage, setStage] = useState(1);
   const [formData, setFormData] = useState({});
-  const [session, setSession] = useState({ userId: '', mfaToken: '', securityQuestion: '', cipherClue: '' });
+  const [session, setSession] = useState({ sessionId: '', securityQuestion: '', cipherClue: '', caesarShift: null });
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
 
@@ -20,8 +20,8 @@ export default function LoginPage() {
     setError('');
     setLoading(true);
     try {
-      const data = await authAPI.loginStage1({ userId: formData.userId, password: formData.password });
-      setSession({ userId: data.userId, mfaToken: data.mfaToken, securityQuestion: data.securityQuestion, cipherClue: '' });
+      const data = await authAPI.loginStage1({ username: formData.username, password: formData.password });
+      setSession({ sessionId: data.sessionId, securityQuestion: data.securityQuestion, cipherClue: '', caesarShift: null });
       setStage(2);
     } catch {
       setError('Invalid credentials');
@@ -35,8 +35,8 @@ export default function LoginPage() {
     setError('');
     setLoading(true);
     try {
-      const data = await authAPI.loginStage2({ userId: session.userId, mfaToken: session.mfaToken, answer: formData.answer });
-      setSession((prev) => ({ ...prev, cipherClue: data.cipherClue }));
+      const data = await authAPI.loginStage2({ sessionId: session.sessionId, answer: formData.answer });
+      setSession((prev) => ({ ...prev, cipherClue: data.cipherClue, caesarShift: data.caesarShift }));
       setStage(3);
     } catch {
       setError('Incorrect security answer');
@@ -50,7 +50,7 @@ export default function LoginPage() {
     setError('');
     setLoading(true);
     try {
-      const data = await authAPI.loginStage3({ userId: session.userId, mfaToken: session.mfaToken, cipherCode: formData.cipherCode });
+      const data = await authAPI.loginStage3({ sessionId: session.sessionId, cipherAnswer: formData.cipherAnswer });
       localStorage.setItem('idToken', data.idToken);
       localStorage.setItem('accessToken', data.accessToken);
       localStorage.setItem('refreshToken', data.refreshToken);
@@ -83,7 +83,7 @@ export default function LoginPage() {
           <form onSubmit={handleStage1}>
             <div className="field">
               <label>Email</label>
-              <input type="email" placeholder="you@example.com" onChange={update('userId')} required />
+              <input type="email" placeholder="you@example.com" onChange={update('username')} required />
             </div>
             <div className="field">
               <label>Password</label>
@@ -110,11 +110,14 @@ export default function LoginPage() {
         {stage === 3 && (
           <form onSubmit={handleStage3}>
             <div className="field">
-              <label>Enter this code exactly as shown</label>
+              <label>Decode your healthcare code</label>
               <p className="card-subtitle" style={{ margin: '0 0 0.6rem', fontSize: '1.1rem', fontWeight: 700, color: 'var(--color-text)' }}>
                 {session.cipherClue}
               </p>
-              <input placeholder="Cipher code" onChange={update('cipherCode')} required />
+              <p className="field-hint" style={{ marginTop: 0 }}>
+                Shift each letter back {session.caesarShift} place{session.caesarShift === 1 ? '' : 's'} in the alphabet, then enter the decoded word.
+              </p>
+              <input placeholder="Decoded answer" onChange={update('cipherAnswer')} required />
             </div>
             <button className="btn" type="submit" disabled={loading}>
               {loading ? 'Signing in…' : 'Login'}

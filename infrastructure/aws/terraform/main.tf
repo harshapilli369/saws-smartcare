@@ -53,18 +53,6 @@ resource "aws_cognito_user_pool_client" "web" {
   ]
 }
 
-# ── DynamoDB ──────────────────────────────────────────────────────────────────
-resource "aws_dynamodb_table" "users" {
-  name         = "saws-users-${var.environment}"
-  billing_mode = "PAY_PER_REQUEST"
-  hash_key     = "userId"
-
-  attribute {
-    name = "userId"
-    type = "S"
-  }
-}
-
 # ── SQS ───────────────────────────────────────────────────────────────────────
 resource "aws_sqs_queue" "appointments" {
   name                       = "saws-appointment-queue-${var.environment}"

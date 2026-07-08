@@ -11,8 +11,11 @@ def lambda_handler(event, context):
     if not claims:
         return _response(401, {'message': 'Missing or invalid authorization'})
 
+    # API Gateway's HTTP API JWT authorizer stringifies array claims as
+    # "[a, b]" (brackets kept) rather than a plain comma-joined list.
     groups = claims.get('cognito:groups', '')
-    roles = groups.split(',') if isinstance(groups, str) and groups else []
+    groups = groups.strip('[]') if isinstance(groups, str) else ''
+    roles = [g.strip() for g in groups.split(',') if g.strip()]
 
     return _response(200, {
         'userId': claims.get('sub'),

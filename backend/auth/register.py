@@ -1,14 +1,18 @@
 import json
 import os
+import random
 from datetime import datetime, timezone
 
 import boto3
+
+from cipher_utils import caesar_encode
+from hashing_utils import hash_text
 
 cognito = boto3.client('cognito-idp')
 dynamodb = boto3.resource('dynamodb')
 sqs = boto3.client('sqs')
 
-table = dynamodb.Table(os.environ.get('USERS_TABLE_NAME', 'saws-users'))
+security_table = dynamodb.Table(os.environ.get('USER_SECURITY_TABLE_NAME', 'UserSecurity'))
 USER_POOL_ID = os.environ.get('COGNITO_USER_POOL_ID', '')
 NOTIFICATIONS_QUEUE_URL = os.environ.get('NOTIFICATIONS_QUEUE_URL', '')
 
@@ -22,18 +26,18 @@ def lambda_handler(event, context):
     if missing:
         return _response(400, {'message': f'Missing required fields: {", ".join(missing)}'})
 
-    email = body['email'].strip().lower()
+    username = body['email'].strip().lower()
     role = body['role'].strip().upper()
 
     if role not in ROLE_GROUPS:
         return _response(400, {'message': 'role must be PATIENT or COORDINATOR'})
 
     try:
-        created = cognito.admin_create_user(
+        cognito.admin_create_user(
             UserPoolId=USER_POOL_ID,
-            Username=email,
+            Username=username,
             UserAttributes=[
-                {'Name': 'email', 'Value': email},
+                {'Name': 'email', 'Value': username},
                 {'Name': 'email_verified', 'Value': 'true'},
             ],
             MessageAction='SUPPRESS',
@@ -41,32 +45,33 @@ def lambda_handler(event, context):
     except cognito.exceptions.UsernameExistsException:
         return _response(409, {'message': 'An account with this email already exists'})
 
-    cognito.admin_set_user_password(UserPoolId=USER_POOL_ID, Username=email, Password=body['password'], Permanent=True)
-    cognito.admin_add_user_to_group(UserPoolId=USER_POOL_ID, Username=email, GroupName=ROLE_GROUPS[role])
+    cognito.admin_set_user_password(UserPoolId=USER_POOL_ID, Username=username, Password=body['password'], Permanent=True)
+    cognito.admin_add_user_to_group(UserPoolId=USER_POOL_ID, Username=username, GroupName=ROLE_GROUPS[role])
 
-    sub = next(a['Value'] for a in created['User']['Attributes'] if a['Name'] == 'sub')
+    caesar_shift = random.randint(1, 25)
+    healthcare_code = body['healthcareCode'].strip().upper()
 
-    table.put_item(Item={
-        'userId': sub,
-        'email': email,
-        'role': role,
+    security_table.put_item(Item={
+        'username': username,
         'securityQuestion': body['securityQuestion'].strip(),
-        'securityAnswer': body['securityAnswer'].strip().lower(),
-        'cipherKey': body['healthcareCode'].strip().upper(),
+        'securityAnswerHash': hash_text(body['securityAnswer'].strip().lower()),
+        'caesarClue': caesar_encode(healthcare_code, caesar_shift),
+        'caesarShift': caesar_shift,
+        'caesarAnswerHash': hash_text(healthcare_code),
         'createdAt': datetime.now(timezone.utc).isoformat(),
     })
 
-    _notify_registration(sub)
+    _notify_registration(username)
 
-    return _response(201, {'message': 'Registration successful', 'userId': sub, 'role': role})
+    return _response(201, {'message': 'Registration successful', 'username': username, 'role': role})
 
 
-def _notify_registration(user_id):
+def _notify_registration(username):
     if not NOTIFICATIONS_QUEUE_URL:
         return
     sqs.send_message(
         QueueUrl=NOTIFICATIONS_QUEUE_URL,
-        MessageBody=json.dumps({'action': 'REGISTER', 'patientId': user_id}),
+        MessageBody=json.dumps({'action': 'REGISTER', 'patientId': username}),
     )
 
 
