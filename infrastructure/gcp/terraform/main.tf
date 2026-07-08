@@ -92,4 +92,7 @@ resource "google_cloud_run_v2_service_iam_member" "frontend_public" {
 resource "google_storage_bucket" "functions" {
   name     = "saws-functions-${var.gcp_project_id}-${var.environment}"
   location = var.gcp_region
+  # required by the org policy constraints/storage.uniformBucketLevelAccess
+  # on personal Google accounts; also the recommended default
+  uniform_bucket_level_access = true
 }

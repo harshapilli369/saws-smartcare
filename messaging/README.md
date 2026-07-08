@@ -49,7 +49,7 @@ forces a redeploy when the source changes.
 
 ```sh
 cd messaging/functions && npm install
-node ../seed_coordinators.js
+node seed_coordinators.js
 ```
 
 Creates three coordinators (two `available: true`, one `false`).

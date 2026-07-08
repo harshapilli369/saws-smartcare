@@ -1,7 +1,7 @@
 // One-off seeder: creates a few available coordinators in Firestore so the
 // messaging module's random assignment has someone to assign concerns to.
 // Run from messaging/functions (where the dependencies are installed):
-//   node ../seed_coordinators.js
+//   node seed_coordinators.js
 const { Firestore } = require('@google-cloud/firestore');
 
 const db = new Firestore();
