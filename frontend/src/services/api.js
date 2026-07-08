@@ -28,3 +28,11 @@ export const feedbackAPI = {
   submit: (data) => axios.post(`${API_BASE}/feedback`, data),
   getAll: () => axios.get(`${API_BASE}/feedback`),
 };
+
+// Sentiment analysis (GCP Cloud Function) — separate host from the AWS API_BASE.
+// Posts { patientUsername, serviceId, text, rating } and returns { id, sentiment }.
+const SENTIMENT_URL = process.env.REACT_APP_SENTIMENT_URL;
+
+export const sentimentAPI = {
+  submitFeedback: (data) => axios.post(SENTIMENT_URL, data).then((res) => res.data),
+};
