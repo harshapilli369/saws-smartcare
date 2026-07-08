@@ -35,16 +35,19 @@ Resources:
         - ALLOW_REFRESH_TOKEN_AUTH
 
   # ── DynamoDB Tables ───────────────────────────────────────────────────────
+  # Users table holds profile data only (name, contact info). Auth mechanics
+  # (security Q&A, Caesar cipher, session state) live in the authentication
+  # module's own UserSecurity/AuthSessions tables, joined on `username`.
   UsersTable:
     Type: AWS::DynamoDB::Table
     Properties:
       TableName: !Sub saws-users-${Environment}
       BillingMode: PAY_PER_REQUEST
       AttributeDefinitions:
-        - AttributeName: userId
+        - AttributeName: username
           AttributeType: S
       KeySchema:
-        - AttributeName: userId
+        - AttributeName: username
           KeyType: HASH
 
   AppointmentsTable:
@@ -55,16 +58,28 @@ Resources:
       AttributeDefinitions:
         - AttributeName: appointmentId
           AttributeType: S
-        - AttributeName: patientId
+        - AttributeName: patientUsername
+          AttributeType: S
+        - AttributeName: status
+          AttributeType: S
+        - AttributeName: date
           AttributeType: S
       KeySchema:
         - AttributeName: appointmentId
           KeyType: HASH
       GlobalSecondaryIndexes:
-        - IndexName: patientId-index
+        - IndexName: patientUsername-index
           KeySchema:
-            - AttributeName: patientId
+            - AttributeName: patientUsername
               KeyType: HASH
+          Projection:
+            ProjectionType: ALL
+        - IndexName: status-date-index
+          KeySchema:
+            - AttributeName: status
+              KeyType: HASH
+            - AttributeName: date
+              KeyType: RANGE
           Projection:
             ProjectionType: ALL
 
@@ -79,6 +94,85 @@ Resources:
       KeySchema:
         - AttributeName: serviceId
           KeyType: HASH
+
+  FeedbackTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      TableName: !Sub saws-feedback-${Environment}
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - AttributeName: feedbackId
+          AttributeType: S
+        - AttributeName: patientUsername
+          AttributeType: S
+        - AttributeName: serviceId
+          AttributeType: S
+      KeySchema:
+        - AttributeName: feedbackId
+          KeyType: HASH
+      GlobalSecondaryIndexes:
+        - IndexName: patientUsername-index
+          KeySchema:
+            - AttributeName: patientUsername
+              KeyType: HASH
+          Projection:
+            ProjectionType: ALL
+        - IndexName: serviceId-index
+          KeySchema:
+            - AttributeName: serviceId
+              KeyType: HASH
+          Projection:
+            ProjectionType: ALL
+
+  AuthLogsTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      TableName: !Sub saws-auth-logs-${Environment}
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - AttributeName: logId
+          AttributeType: S
+        - AttributeName: username
+          AttributeType: S
+        - AttributeName: createdAt
+          AttributeType: S
+      KeySchema:
+        - AttributeName: logId
+          KeyType: HASH
+      GlobalSecondaryIndexes:
+        - IndexName: username-index
+          KeySchema:
+            - AttributeName: username
+              KeyType: HASH
+            - AttributeName: createdAt
+              KeyType: RANGE
+          Projection:
+            ProjectionType: ALL
+
+  AppointmentLogsTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      TableName: !Sub saws-appointment-logs-${Environment}
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - AttributeName: logId
+          AttributeType: S
+        - AttributeName: appointmentId
+          AttributeType: S
+        - AttributeName: createdAt
+          AttributeType: S
+      KeySchema:
+        - AttributeName: logId
+          KeyType: HASH
+      GlobalSecondaryIndexes:
+        - IndexName: appointmentId-index
+          KeySchema:
+            - AttributeName: appointmentId
+              KeyType: HASH
+            - AttributeName: createdAt
+              KeyType: RANGE
+          Projection:
+            ProjectionType: ALL
 
   # ── SQS Queue (Appointment Requests) ─────────────────────────────────────
   AppointmentQueue:
@@ -125,7 +219,13 @@ Resources:
                   - !GetAtt UsersTable.Arn
                   - !GetAtt AppointmentsTable.Arn
                   - !GetAtt ServicesTable.Arn
+                  - !GetAtt FeedbackTable.Arn
+                  - !GetAtt AuthLogsTable.Arn
+                  - !GetAtt AppointmentLogsTable.Arn
                   - !Sub ${AppointmentsTable.Arn}/index/*
+                  - !Sub ${FeedbackTable.Arn}/index/*
+                  - !Sub ${AuthLogsTable.Arn}/index/*
+                  - !Sub ${AppointmentLogsTable.Arn}/index/*
               - Effect: Allow
                 Action:
                   - sqs:SendMessage

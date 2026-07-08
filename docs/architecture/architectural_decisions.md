@@ -247,6 +247,67 @@ Authentication remains entirely within AWS Cognito, reducing the complexity of c
 
 Additionally, only limited appointment information is replicated to Google Cloud, minimizing the amount of sensitive data transferred across cloud boundaries and reducing overall exposure risk.
 
+# 9. Sprint 2 Amendment: Feedback Storage Location
+
+## Problem Statement
+
+Sprint 1 decided feedback and sentiment analysis would live entirely on Google Cloud (Firestore
++ Google Natural Language API), reasoning that dashboards and sentiment results already lived on
+GCP and an AWS-side feedback table would need a second cross-cloud transfer on top of the
+appointment mirror (see §1.2/§2.3 of `docs/sprint-reports/Module5-sentiment-dashboards.md`).
+
+During Sprint 2 database design, feedback was grouped with the other core patient-facing
+entities (users, appointments, services, feedback) that the team scoped as one DynamoDB service.
+Provisioning feedback separately on Firestore would split a tightly related entity away from the
+appointment and service data it directly references.
+
+## Options Reconsidered
+
+**Option 1 — Feedback on Firestore (original Sprint 1 decision).** Sentiment results land
+directly where the dashboard reads them, and no appointment-style mirror is needed for feedback
+itself. However, every feedback submission would need to validate against AWS-side appointment
+data (has this appointment completed, does it belong to this patient) — a live cross-cloud read
+on every write, which is worse than the single cross-cloud transfer the original decision was
+trying to avoid.
+
+**Option 2 — Feedback on DynamoDB (adopted).** Feedback is stored in `saws-feedback` (AWS),
+directly joinable to `saws-appointments` and `saws-services` with no cross-cloud call needed to
+validate a submission. Sentiment analysis is performed by an AWS Lambda calling an external
+sentiment API as a stateless outbound request, and the result is written back into the same
+DynamoDB row. A lightweight copy (`feedbackText`, `sentimentScore`, `sentimentLabel`,
+`serviceId`) is then mirrored to Firestore using the same event-driven mirror pattern already
+built and validated for appointments (§4), so Looker Studio/BigQuery keep reading locally with
+no live AWS dependency.
+
+## Decision
+
+Feedback moves to AWS DynamoDB (`saws-feedback`), extending the existing appointment mirror to
+also carry a lightweight feedback and sentiment copy to Firestore.
+
+## Rationale
+
+- **Write-path cohesion.** Feedback's write path (submit, validate against the owning
+  appointment/service, store) never leaves AWS, keeping the same single-cloud-per-write-path
+  principle already used to justify the AWS/GCP module split (§2 Rationale: *"better data
+  locality between related services"*).
+- **No new integration pattern.** The read-side benefit Sprint 1 wanted — dashboards reading
+  feedback locally on GCP — is preserved by reusing the mirror pattern already designed, built,
+  and documented for appointments, rather than inventing a second, feedback-specific cross-cloud
+  mechanism.
+- **A sentiment API call is not the same class of problem as a database sync.** The original
+  concern was ongoing data synchronization across clouds. A single outbound call to a sentiment
+  API from a Lambda is a stateless request/response, structurally identical to calling any
+  external SaaS API, and does not reintroduce the sync problem the mirror pattern solves.
+
+## Trade-off Accepted
+
+Sentiment analysis now makes one outbound API call per feedback submission rather than a purely
+local one. If the sentiment engine stays on Google Natural Language API, this call crosses
+clouds (AWS Lambda to Google); if it moves to AWS Comprehend instead — feasible now that
+feedback data itself lives in AWS, and Comprehend is an equally valid option under the project
+requirements — this trade-off disappears entirely. That engine choice belongs to whoever
+implements sentiment analysis this sprint, not to this data-model decision.
+
 # Conclusion
 
 The architectural decisions presented in this document were guided by three primary objectives:
