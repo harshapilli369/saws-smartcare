@@ -2,6 +2,14 @@ import React, { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { authAPI } from '../services/api';
 
+const SECURITY_QUESTIONS = [
+  "What is your pet's name?",
+  'What is your mother’s maiden name?',
+  'What was the name of your first school?',
+  'What city were you born in?',
+  'What is your favorite book?',
+];
+
 export default function RegisterPage() {
   const navigate = useNavigate();
   const [formData, setFormData] = useState({ role: 'PATIENT' });
@@ -62,7 +70,16 @@ export default function RegisterPage() {
             </div>
             <div className="field">
               <label>Security question</label>
-              <input placeholder="e.g. What is your pet's name?" onChange={update('securityQuestion')} required />
+              <select defaultValue="" onChange={update('securityQuestion')} required>
+                <option value="" disabled>
+                  Select a security question
+                </option>
+                {SECURITY_QUESTIONS.map((q) => (
+                  <option key={q} value={q}>
+                    {q}
+                  </option>
+                ))}
+              </select>
             </div>
             <div className="field">
               <label>Security answer</label>
