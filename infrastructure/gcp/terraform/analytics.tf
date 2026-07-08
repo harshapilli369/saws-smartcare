@@ -56,6 +56,24 @@ resource "google_cloud_run_v2_service_iam_member" "analyze_feedback_public" {
   member   = "allUsers"
 }
 
+# Least-privilege service account handed to Member 3 so the AWS booking Lambda can
+# mirror appointments into Firestore. Key is generated out of band and never committed
+# (see .gitignore: *service-account*.json). Resolves Sprint 1's cross-cloud IAM decision.
+resource "google_service_account" "firestore_writer" {
+  account_id   = "saws-firestore-writer"
+  display_name = "AWS to Firestore mirror writer (Member 3)"
+}
+
+resource "google_project_iam_member" "firestore_writer_role" {
+  project = var.gcp_project_id
+  role    = "roles/datastore.user"
+  member  = "serviceAccount:${google_service_account.firestore_writer.email}"
+}
+
 output "analyze_feedback_url" {
   value = google_cloudfunctions2_function.analyze_feedback.service_config[0].uri
+}
+
+output "firestore_writer_sa_email" {
+  value = google_service_account.firestore_writer.email
 }
