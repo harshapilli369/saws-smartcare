@@ -10,7 +10,9 @@ Coordinator-facing analytics dashboard for SAWS, sourced from Firestore via BigQ
 ## 1. Data source: Firestore → BigQuery
 
 Looker Studio does not read Firestore directly, so the two collections are exported to BigQuery
-and Looker connects to BigQuery.
+and Looker connects to BigQuery. Both collections arrive in Firestore via the AWS→GCP mirror:
+feedback (with the sentiment fields the Comprehend Lambda writes) and appointments both
+originate in AWS DynamoDB — see `docs/architecture/architectural_decisions.md` §9.
 
 **Option A — Firebase "Stream Firestore to BigQuery" extension (recommended, near real-time):**
 1. In the Firebase console → **Extensions** → install *Stream Firestore to BigQuery*.
@@ -36,9 +38,9 @@ Create a new Looker Studio report and add both BigQuery tables as data sources.
 ### 2.1 Feedback table
 - **Chart type:** Table
 - **Source:** `saws_analytics.feedback`
-- **Columns:** `patientUsername`, `serviceId`, `text`, `sentiment.label`, `sentiment.score`, `createdAt`
+- **Columns:** `patientUsername`, `serviceId`, `feedbackText`, `sentimentLabel`, `sentimentScore`, `createdAt`
 - **Sort:** `createdAt` descending
-- Optional: conditional formatting on `sentiment.label` (green POSITIVE / grey NEUTRAL / red NEGATIVE).
+- Optional: conditional formatting on `sentimentLabel` (green POSITIVE / grey NEUTRAL / red NEGATIVE).
 
 ### 2.2 Appointment statistics chart
 - **Chart type:** Column (or time-series)
@@ -56,7 +58,7 @@ Create a new Looker Studio report and add both BigQuery tables as data sources.
 
 ### 2.4 KPI scorecards (nice-to-have)
 - Total feedback (Record Count on `feedback`).
-- % positive (`sentiment.label = POSITIVE` ÷ total).
+- % positive (`sentimentLabel = POSITIVE` ÷ total).
 - Total appointments.
 - Total registered patients — from `users` if mirrored, otherwise seeded (see §4.3 of the build plan).
 
@@ -73,8 +75,10 @@ export GOOGLE_APPLICATION_CREDENTIALS=/path/to/key.json
 export GCLOUD_PROJECT=<your-gcp-project-id>
 node analytics/dashboards/seed_data.js
 ```
-For scored feedback rows, submit the seed `text` values through the `analyze_feedback` function
-(or POST them to its URL) so each doc gets a real `sentiment` object.
+The seed feedback docs already include the flat `sentimentScore`/`sentimentMagnitude`/`sentimentLabel`
+fields, so the charts render without the live pipeline. For real scores end to end, submit feedback
+through the AWS `/feedback` endpoint — the Comprehend Lambda (`backend/feedback/analyze_sentiment.py`)
+fills those fields in and the mirror copies them to Firestore.
 
 ---
 

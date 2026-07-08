@@ -1,28 +1,27 @@
 // Seeds Firestore with sample feedback + appointments so the Looker Studio
 // dashboard has data to chart before the live pipelines are wired end to end.
 //
+// Shapes mirror what the AWS side replicates into Firestore:
+//   - feedback: the saws-feedback row (incl. the flat sentiment* fields the
+//     Comprehend Lambda writes — see erd.md §2.4 and backend/feedback).
+//   - appointments: the lightweight mirror record Member 3 produces.
+//
 // Usage:
 //   export GOOGLE_APPLICATION_CREDENTIALS=/path/to/key.json
 //   export GCLOUD_PROJECT=<your-gcp-project-id>
 //   node analytics/dashboards/seed_data.js
-//
-// Feedback docs are written WITHOUT sentiment on purpose — run each `text`
-// through the analyze_feedback function (or add sentiment inline) if you want
-// scored rows. Appointments mirror the lightweight shape Member 3 produces.
 
 const { Firestore } = require('@google-cloud/firestore');
 
 const db = new Firestore();
 
-const services = ['Physiotherapy', 'Nutrition Counselling', 'Mental Health', 'General Consultation'];
-
 const feedback = [
-  { patientUsername: 'anita',  serviceId: 'Physiotherapy',        text: 'The physiotherapist was wonderful and really listened.', rating: 5 },
-  { patientUsername: 'ben',    serviceId: 'Nutrition Counselling', text: 'Helpful advice but the wait was a bit long.',            rating: 4 },
-  { patientUsername: 'carlos', serviceId: 'Mental Health',        text: 'Terrible experience, felt rushed and unheard.',          rating: 1 },
-  { patientUsername: 'divya',  serviceId: 'General Consultation', text: 'Okay overall, nothing special.',                         rating: 3 },
-  { patientUsername: 'evan',   serviceId: 'Physiotherapy',        text: 'Fantastic care, I feel so much better already!',         rating: 5 },
-  { patientUsername: 'farah',  serviceId: 'Mental Health',        text: 'Rude staff and confusing booking process.',              rating: 2 },
+  { feedbackId: 'FB-001', patientUsername: 'anita',  appointmentId: 'APT-1001', serviceId: 'Physiotherapy',        feedbackText: 'The physiotherapist was wonderful and really listened.', sentimentScore: 0.82,  sentimentMagnitude: 0.9,  sentimentLabel: 'POSITIVE' },
+  { feedbackId: 'FB-002', patientUsername: 'ben',    appointmentId: 'APT-1002', serviceId: 'Nutrition Counselling', feedbackText: 'Helpful advice but the wait was a bit long.',            sentimentScore: 0.15,  sentimentMagnitude: 0.6,  sentimentLabel: 'NEUTRAL'  },
+  { feedbackId: 'FB-003', patientUsername: 'carlos', appointmentId: 'APT-1003', serviceId: 'Mental Health',        feedbackText: 'Terrible experience, felt rushed and unheard.',          sentimentScore: -0.78, sentimentMagnitude: 0.85, sentimentLabel: 'NEGATIVE' },
+  { feedbackId: 'FB-004', patientUsername: 'divya',  appointmentId: 'APT-1005', serviceId: 'Physiotherapy',        feedbackText: 'Okay overall, nothing special.',                         sentimentScore: 0.05,  sentimentMagnitude: 0.2,  sentimentLabel: 'NEUTRAL'  },
+  { feedbackId: 'FB-005', patientUsername: 'evan',   appointmentId: 'APT-1005', serviceId: 'Physiotherapy',        feedbackText: 'Fantastic care, I feel so much better already!',         sentimentScore: 0.9,   sentimentMagnitude: 0.95, sentimentLabel: 'POSITIVE' },
+  { feedbackId: 'FB-006', patientUsername: 'farah',  appointmentId: 'APT-1007', serviceId: 'Mental Health',        feedbackText: 'Rude staff and confusing booking process.',              sentimentScore: -0.55, sentimentMagnitude: 0.7,  sentimentLabel: 'NEGATIVE' },
 ];
 
 const appointments = [
@@ -39,7 +38,7 @@ async function seed() {
   const batch = db.batch();
 
   for (const f of feedback) {
-    batch.set(db.collection('feedback').doc(), { ...f, createdAt: new Date() });
+    batch.set(db.collection('feedback').doc(f.feedbackId), { ...f, createdAt: new Date() });
   }
   // Appointments are keyed by refCode to match the mirror's document id.
   for (const a of appointments) {
@@ -47,7 +46,7 @@ async function seed() {
   }
 
   await batch.commit();
-  console.log(`Seeded ${feedback.length} feedback docs and ${appointments.length} appointments across ${services.length} services.`);
+  console.log(`Seeded ${feedback.length} feedback docs and ${appointments.length} appointments.`);
 }
 
 seed().catch((err) => {
