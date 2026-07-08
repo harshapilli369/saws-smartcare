@@ -52,21 +52,3 @@ resource "aws_cognito_user_pool_client" "web" {
     "ALLOW_REFRESH_TOKEN_AUTH",
   ]
 }
-
-# ── SQS ───────────────────────────────────────────────────────────────────────
-resource "aws_sqs_queue" "appointments" {
-  name                       = "saws-appointment-queue-${var.environment}"
-  visibility_timeout_seconds = 60
-  message_retention_seconds  = 86400
-}
-
-# ── SNS ───────────────────────────────────────────────────────────────────────
-resource "aws_sns_topic" "notifications" {
-  name = "saws-notifications-${var.environment}"
-}
-
-resource "aws_sns_topic_subscription" "sqs_target" {
-  topic_arn = aws_sns_topic.notifications.arn
-  protocol  = "sqs"
-  endpoint  = aws_sqs_queue.appointments.arn
-}
