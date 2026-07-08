@@ -11,36 +11,44 @@ export default function LoginPage() {
   const [formData, setFormData] = useState({});
   const [session, setSession] = useState({ userId: '', mfaToken: '', securityQuestion: '', cipherClue: '' });
   const [error, setError] = useState('');
+  const [loading, setLoading] = useState(false);
 
   const update = (field) => (e) => setFormData({ ...formData, [field]: e.target.value });
 
   const handleStage1 = async (e) => {
     e.preventDefault();
     setError('');
+    setLoading(true);
     try {
       const data = await authAPI.loginStage1({ userId: formData.userId, password: formData.password });
       setSession({ userId: data.userId, mfaToken: data.mfaToken, securityQuestion: data.securityQuestion, cipherClue: '' });
       setStage(2);
     } catch {
       setError('Invalid credentials');
+    } finally {
+      setLoading(false);
     }
   };
 
   const handleStage2 = async (e) => {
     e.preventDefault();
     setError('');
+    setLoading(true);
     try {
       const data = await authAPI.loginStage2({ userId: session.userId, mfaToken: session.mfaToken, answer: formData.answer });
       setSession((prev) => ({ ...prev, cipherClue: data.cipherClue }));
       setStage(3);
     } catch {
       setError('Incorrect security answer');
+    } finally {
+      setLoading(false);
     }
   };
 
   const handleStage3 = async (e) => {
     e.preventDefault();
     setError('');
+    setLoading(true);
     try {
       const data = await authAPI.loginStage3({ userId: session.userId, mfaToken: session.mfaToken, cipherCode: formData.cipherCode });
       localStorage.setItem('idToken', data.idToken);
@@ -50,43 +58,87 @@ export default function LoginPage() {
       navigate('/profile');
     } catch {
       setError('Invalid cipher code');
+    } finally {
+      setLoading(false);
     }
   };
 
   return (
-    <div>
-      <h2>Login — Stage {stage} of 3</h2>
-      {error && <p style={{ color: 'red' }}>{error}</p>}
+    <div className="page page-center">
+      <div className="card">
+        <h2 className="card-title">Sign in</h2>
+        <p className="card-subtitle">Stage {stage} of 3 — sequential multi-factor authentication</p>
 
-      {stage === 1 && (
-        <form onSubmit={handleStage1}>
-          <input placeholder="Email" onChange={update('userId')} />
-          <input type="password" placeholder="Password" onChange={update('password')} />
-          <button type="submit">Next</button>
-        </form>
-      )}
+        <div className="stepper">
+          <Dot n={1} stage={stage} label="Password" />
+          <Line done={stage > 1} />
+          <Dot n={2} stage={stage} label="Security Q&A" />
+          <Line done={stage > 2} />
+          <Dot n={3} stage={stage} label="Cipher" />
+        </div>
 
-      {stage === 2 && (
-        <form onSubmit={handleStage2}>
-          <p>Security Question: {session.securityQuestion}</p>
-          <input placeholder="Your answer" onChange={update('answer')} />
-          <button type="submit">Next</button>
-        </form>
-      )}
+        {error && <div className="alert alert-error">{error}</div>}
 
-      {stage === 3 && (
-        <form onSubmit={handleStage3}>
-          <p>
-            Enter this code exactly as shown: <strong>{session.cipherClue}</strong>
-          </p>
-          <input placeholder="Cipher code" onChange={update('cipherCode')} />
-          <button type="submit">Login</button>
-        </form>
-      )}
+        {stage === 1 && (
+          <form onSubmit={handleStage1}>
+            <div className="field">
+              <label>Email</label>
+              <input type="email" placeholder="you@example.com" onChange={update('userId')} required />
+            </div>
+            <div className="field">
+              <label>Password</label>
+              <input type="password" placeholder="••••••••" onChange={update('password')} required />
+            </div>
+            <button className="btn" type="submit" disabled={loading}>
+              {loading ? 'Checking…' : 'Next'}
+            </button>
+          </form>
+        )}
 
-      <p>
-        <Link to="/register">Need an account? Register</Link>
-      </p>
+        {stage === 2 && (
+          <form onSubmit={handleStage2}>
+            <div className="field">
+              <label>{session.securityQuestion}</label>
+              <input placeholder="Your answer" onChange={update('answer')} required />
+            </div>
+            <button className="btn" type="submit" disabled={loading}>
+              {loading ? 'Checking…' : 'Next'}
+            </button>
+          </form>
+        )}
+
+        {stage === 3 && (
+          <form onSubmit={handleStage3}>
+            <div className="field">
+              <label>Enter this code exactly as shown</label>
+              <p className="card-subtitle" style={{ margin: '0 0 0.6rem', fontSize: '1.1rem', fontWeight: 700, color: 'var(--color-text)' }}>
+                {session.cipherClue}
+              </p>
+              <input placeholder="Cipher code" onChange={update('cipherCode')} required />
+            </div>
+            <button className="btn" type="submit" disabled={loading}>
+              {loading ? 'Signing in…' : 'Login'}
+            </button>
+          </form>
+        )}
+
+        <p className="field-hint" style={{ textAlign: 'center', marginTop: '1.25rem' }}>
+          <Link to="/register">Need an account? Register</Link>
+        </p>
+      </div>
     </div>
   );
+}
+
+function Dot({ n, stage, label }) {
+  const state = n < stage ? 'done' : n === stage ? 'active' : '';
+  return (
+    <span className={`stepper-dot ${state}`} title={label}>
+      {n < stage ? '✓' : n}
+    </span>
+  );
+}
+
+function Line({ done }) {
+  return <span className={`stepper-line ${done ? 'done' : ''}`} />;
 }
