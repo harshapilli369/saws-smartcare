@@ -34,7 +34,8 @@ def lambda_handler(event, context):
     return _response(200, {
         'message': 'Stage 2 passed',
         'cipherClue': security.get('caesarClue'),
-        'caesarShift': security.get('caesarShift'),
+        # DynamoDB returns numeric attributes as Decimal, which json.dumps rejects.
+        'caesarShift': int(security.get('caesarShift', 0)),
     })
 
 

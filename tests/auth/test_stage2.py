@@ -1,5 +1,6 @@
 import json
 import time
+from decimal import Decimal
 from unittest.mock import patch
 
 import sys
@@ -25,11 +26,14 @@ def active_session(**overrides):
 
 
 def security_record(**overrides):
+    # DynamoDB returns numeric attributes as Decimal, not int/float -- use the
+    # same type here so a regression like "json.dumps can't serialize Decimal"
+    # actually gets caught.
     record = {
         'username': 'pat@example.com',
         'securityAnswerHash': hash_text('fluffy'),
         'caesarClue': 'KHOOR',
-        'caesarShift': 3,
+        'caesarShift': Decimal('3'),
     }
     record.update(overrides)
     return record
