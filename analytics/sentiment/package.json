@@ -1,0 +1,13 @@
+{
+  "name": "saws-analyze-feedback",
+  "version": "1.0.0",
+  "description": "SAWS sentiment analysis Cloud Function (Module 5)",
+  "main": "analyze_feedback.js",
+  "engines": {
+    "node": "20"
+  },
+  "dependencies": {
+    "@google-cloud/language": "^6.5.0",
+    "@google-cloud/firestore": "^7.9.0"
+  }
+}
