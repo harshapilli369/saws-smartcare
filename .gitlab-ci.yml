@@ -10,13 +10,18 @@ variables:
   GCP_REGION: us-central1
 
 # ─── LINT ────────────────────────────────────────────────────────────────────
-# Sprint 1: stubs only — real lint commands added in Sprint 2
 
 lint-frontend:
   stage: lint
   image: node:18-alpine
+  cache:
+    key: frontend-npm
+    paths:
+      - frontend/node_modules/
   script:
-    - echo "Frontend lint placeholder - will run eslint in Sprint 2"
+    - cd frontend
+    - npm ci
+    - npm run lint
   only:
     - merge_requests
     - develop
@@ -76,14 +81,24 @@ test-api:
     - main
 
 # ─── BUILD ───────────────────────────────────────────────────────────────────
-# Sprint 1: stub only — real build added in Sprint 2
 
 build-frontend:
   stage: build
   image: node:18-alpine
+  cache:
+    key: frontend-npm
+    paths:
+      - frontend/node_modules/
   script:
-    - echo "Frontend build placeholder - will run npm build in Sprint 2"
+    - cd frontend
+    - npm ci
+    - npm run build
+  artifacts:
+    paths:
+      - frontend/build/
+    expire_in: 1 week
   only:
+    - merge_requests
     - develop
     - main
 
