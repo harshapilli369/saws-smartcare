@@ -3,7 +3,8 @@ import { Link } from 'react-router-dom';
 import { feedbackAPI, servicesAPI } from '../services/api';
 import ChatbotWidget from '../components/ChatbotWidget';
 
-// Public-facing page: visible to all user types without login
+// Public-facing page: layout follows the guest landing + feature section
+// wireframes in saws UI Wireframes.pdf.
 export default function GuestPage() {
   const [services, setServices] = useState(null);
   const [feedback, setFeedback] = useState(null);
@@ -22,15 +23,77 @@ export default function GuestPage() {
   return (
     <div className="page">
       <div className="container">
-        <section className="hero">
-          <h1>Welcome to SAWS</h1>
-          <p>Book healthcare consultations and wellness sessions, track appointments, and chat with our virtual assistant — all in one place.</p>
-          <div className="hero-actions">
+        <section className="hero2">
+          <div>
+            <span className="eyebrow">Efficient · Accessible · Reliable</span>
+            <h1>SmartCare Appointment and Wellness System</h1>
+            <p className="lede">
+              The serverless platform designed for modern healthcare. Streamline patient intake, automate
+              scheduling, and focus on what matters most — patient wellness.
+            </p>
+            <div className="hero-actions" style={{ justifyContent: 'flex-start' }}>
+              <Link to="/login">
+                <button className="btn">Book appointment</button>
+              </Link>
+              <a href="#features">
+                <button className="btn btn-secondary">Learn more</button>
+              </a>
+            </div>
+          </div>
+          <div className="hero-visual">
+            <div className="float-card tl">
+              <span className="float-card-icon">🩺</span>
+              <div>
+                <div className="float-card-label">Services offered</div>
+                <div className="float-card-value">{services && services.length > 0 ? services.length : '—'}</div>
+              </div>
+            </div>
+            <div className="float-card br">
+              <span className="float-card-icon">💬</span>
+              <div>
+                <div className="float-card-label">Patient reviews</div>
+                <div className="float-card-value">{feedback && feedback.length > 0 ? feedback.length : '—'}</div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <section className="section" id="features">
+          <div className="feature-head">
+            <h2>Discover our serverless healthcare platform in action</h2>
+            <p>
+              SAWS integrates seamlessly into your care journey — a unified space for appointment booking,
+              coordinator messaging, and patient feedback with zero server overhead.
+            </p>
+          </div>
+          <div className="grid">
+            <div className="tile">
+              <h3>📅 Smart appointment booking</h3>
+              <p>
+                Book consultations and wellness sessions in seconds; a wellness coordinator reviews and
+                confirms every request.
+              </p>
+            </div>
+            <div className="tile">
+              <h3>🔐 3-stage secure login</h3>
+              <p>Password, security question, and cipher challenge — your records stay yours.</p>
+              <p className="section" style={{ marginTop: '0.9rem' }}>
+                <span className="status open">● Multi-factor authentication active</span>
+              </p>
+            </div>
+            <div className="tile">
+              <h3>🤖 AI virtual assistant</h3>
+              <p>
+                Navigation help, FAQs, wellness inquiries, and appointment lookup by reference code — right
+                from the chat widget.
+              </p>
+            </div>
+          </div>
+          <div className="cta-card section">
+            <h3>Ready to elevate your wellness experience?</h3>
+            <p>Join the growing community of patients managing their healthcare with SAWS.</p>
             <Link to="/register">
-              <button className="btn">Get started</button>
-            </Link>
-            <Link to="/login">
-              <button className="btn btn-secondary">I already have an account</button>
+              <button className="btn">Get started today</button>
             </Link>
           </div>
         </section>
@@ -78,14 +141,6 @@ export default function GuestPage() {
           )}
           <p className="field-hint">
             <Link to="/feedback">Browse all feedback →</Link>
-          </p>
-        </section>
-
-        <section className="section">
-          <h2>Virtual assistant</h2>
-          <p className="card-subtitle">
-            Ask our chatbot for navigation help, FAQs, wellness services, or to look up an appointment by its
-            reference code — it's the widget in the corner of the page.
           </p>
         </section>
       </div>

@@ -54,6 +54,9 @@ export default function Navbar() {
             </Link>
           </>
         )}
+        <Link to={role === 'Patient' ? '/dashboard#book' : '/login'}>
+          <button className="btn btn-inline">Book appointment</button>
+        </Link>
       </nav>
     </header>
   );

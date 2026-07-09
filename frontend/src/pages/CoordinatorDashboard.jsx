@@ -1,12 +1,30 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { apiError, appointmentAPI, communicationAPI } from '../services/api';
-import { getRole } from '../services/session';
+import { getRole, getUser } from '../services/session';
+import DashLayout from '../components/DashLayout';
 
 const LOOKER_URL = process.env.REACT_APP_LOOKER_REPORT_URL;
 
+const NAV = [
+  { icon: '▦', label: 'Overview', href: '#top', active: true },
+  { icon: '📅', label: 'Appointments', href: '#pending' },
+  { icon: '💬', label: 'Messages', href: '#concerns' },
+  { icon: '📈', label: 'Analytics', href: '#analytics' },
+];
+
+function initialsOf(name) {
+  return (name || '?')
+    .split(/[\s.@_-]+/)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((part) => part[0].toUpperCase())
+    .join('');
+}
+
 export default function CoordinatorDashboard() {
   const navigate = useNavigate();
+  const user = getUser();
   const [pending, setPending] = useState([]);
   const [logs, setLogs] = useState(null); // { appointmentId, entries }
   const [concerns, setConcerns] = useState([]);
@@ -69,15 +87,43 @@ export default function CoordinatorDashboard() {
     }
   };
 
+  const openCount = concerns.filter((c) => c.status === 'OPEN').length;
+  const unassignedCount = concerns.filter((c) => c.status === 'UNASSIGNED').length;
+
   return (
-    <div className="page">
-      <div className="container">
-        <h1>Coordinator dashboard</h1>
+    <DashLayout name={user ? user.username : '—'} role="Coordinator" nav={NAV}>
+      <h1 id="top">Dashboard</h1>
+      <p className="dash-date">Wellness coordination overview</p>
 
-        {notice && <div className={`alert alert-${notice.kind === 'success' ? 'success' : 'error'}`}>{notice.text}</div>}
+      {notice && <div className={`alert alert-${notice.kind === 'success' ? 'success' : 'error'}`}>{notice.text}</div>}
 
-        <div className="card card-wide section">
-          <h3 className="card-title">Pending appointments</h3>
+      <div className="stat-row">
+        <div className="stat-card">
+          <div>
+            <div className="stat-card-value">{pending.length}</div>
+            <div className="stat-card-label">Pending requests</div>
+          </div>
+          <span className="stat-card-icon">📅</span>
+        </div>
+        <div className="stat-card">
+          <div>
+            <div className="stat-card-value">{openCount}</div>
+            <div className="stat-card-label">Open concerns</div>
+          </div>
+          <span className="stat-card-icon">💬</span>
+        </div>
+        <div className="stat-card">
+          <div>
+            <div className="stat-card-value">{unassignedCount}</div>
+            <div className="stat-card-label">Unassigned concerns</div>
+          </div>
+          <span className="stat-card-icon">📥</span>
+        </div>
+      </div>
+
+      <div className="dash-cols section">
+        <div className="card" id="pending" style={{ maxWidth: 'none' }}>
+          <h3 className="card-title">Pending requests</h3>
           {pending.length === 0 ? (
             <p className="card-subtitle">Nothing waiting for review.</p>
           ) : (
@@ -85,40 +131,46 @@ export default function CoordinatorDashboard() {
               <table className="table">
                 <thead>
                   <tr>
-                    <th>Reference</th>
                     <th>Patient</th>
                     <th>Service</th>
                     <th>Date</th>
-                    <th>Time</th>
-                    <th>Actions</th>
+                    <th>Action</th>
                   </tr>
                 </thead>
                 <tbody>
                   {pending.map((a) => (
                     <tr key={a.appointmentId}>
-                      <td>{a.appointmentId}</td>
-                      <td>{a.patientUsername}</td>
-                      <td>{a.serviceId}</td>
-                      <td>{a.date}</td>
-                      <td>{a.time}</td>
                       <td>
-                        <button className="btn btn-inline" type="button" onClick={() => handleApprove(a.appointmentId)}>
-                          Approve
-                        </button>{' '}
-                        <button
-                          className="btn btn-secondary btn-inline"
-                          type="button"
-                          onClick={() => handleReject(a.appointmentId)}
-                        >
-                          Reject
-                        </button>{' '}
-                        <button
-                          className="btn btn-secondary btn-inline"
-                          type="button"
-                          onClick={() => handleViewLogs(a.appointmentId)}
-                        >
-                          Logs
-                        </button>
+                        <strong>{a.patientUsername}</strong>
+                        <div className="msg-meta">Ref {a.appointmentId}</div>
+                      </td>
+                      <td>
+                        <span className="status">{a.serviceId}</span>
+                      </td>
+                      <td>
+                        {a.date}
+                        <div className="msg-meta">{a.time}</div>
+                      </td>
+                      <td style={{ whiteSpace: 'nowrap' }}>
+                        <div style={{ display: 'flex', flexDirection: 'column', gap: '0.35rem' }}>
+                          <button className="btn btn-inline" type="button" onClick={() => handleApprove(a.appointmentId)}>
+                            Approve
+                          </button>
+                          <button
+                            className="btn btn-secondary btn-inline"
+                            type="button"
+                            onClick={() => handleReject(a.appointmentId)}
+                          >
+                            Reject
+                          </button>
+                          <button
+                            className="btn btn-secondary btn-inline"
+                            type="button"
+                            onClick={() => handleViewLogs(a.appointmentId)}
+                          >
+                            Logs
+                          </button>
+                        </div>
                       </td>
                     </tr>
                   ))}
@@ -129,7 +181,9 @@ export default function CoordinatorDashboard() {
 
           {logs && (
             <div className="section">
-              <h3 className="card-title">Audit trail — {logs.appointmentId}</h3>
+              <h3 className="card-title" style={{ fontSize: '1.05rem' }}>
+                Audit trail — {logs.appointmentId}
+              </h3>
               {logs.entries.length === 0 ? (
                 <p className="card-subtitle">No log entries.</p>
               ) : (
@@ -160,52 +214,39 @@ export default function CoordinatorDashboard() {
           )}
         </div>
 
-        <div className="card card-wide section">
-          <h3 className="card-title">Patient concerns</h3>
-          <p className="card-subtitle">Assigned via Pub/Sub → communicationLogs (messaging module).</p>
+        <div className="card" id="concerns" style={{ maxWidth: 'none' }}>
+          <h3 className="card-title">Recent patient messages</h3>
+          <p className="card-subtitle">Concerns assigned via Pub/Sub → communicationLogs.</p>
           {!communicationAPI.isConfigured() ? (
             <p className="field-hint">Set REACT_APP_GCP_PROJECT_ID (and REACT_APP_FIREBASE_API_KEY) to load concerns.</p>
           ) : concerns.length === 0 ? (
             <p className="card-subtitle">No concerns logged yet.</p>
           ) : (
-            <div className="table-wrap">
-              <table className="table">
-                <thead>
-                  <tr>
-                    <th>Patient</th>
-                    <th>Concern</th>
-                    <th>Coordinator</th>
-                    <th>Status</th>
-                    <th>Created</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {concerns.map((c) => (
-                    <tr key={c.id}>
-                      <td>{c.patientId}</td>
-                      <td>{c.concern}</td>
-                      <td>{c.coordinatorId || '—'}</td>
-                      <td>
-                        <span className={`status ${String(c.status).toLowerCase()}`}>{c.status}</span>
-                      </td>
-                      <td>{c.createdAt}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          )}
-        </div>
-
-        <div className="card card-wide section">
-          <h3 className="card-title">Analytics dashboard</h3>
-          {LOOKER_URL ? (
-            <iframe className="looker-embed" title="SAWS analytics (Looker Studio)" src={LOOKER_URL} allowFullScreen />
-          ) : (
-            <p className="field-hint">Set REACT_APP_LOOKER_REPORT_URL to embed the Looker Studio report.</p>
+            concerns.map((c) => (
+              <div className="msg" key={c.id}>
+                <span className="avatar">{initialsOf(c.patientId)}</span>
+                <div className="msg-body">
+                  <div className="msg-name">{c.patientId}</div>
+                  <p className="msg-text">{c.concern}</p>
+                  <div className="msg-meta">
+                    <span className={`status ${String(c.status).toLowerCase()}`}>{c.status}</span>{' '}
+                    {c.coordinatorId ? `assigned to ${c.coordinatorId}` : 'awaiting a coordinator'} · {c.createdAt}
+                  </div>
+                </div>
+              </div>
+            ))
           )}
         </div>
       </div>
-    </div>
+
+      <div className="card section" id="analytics" style={{ maxWidth: 'none' }}>
+        <h3 className="card-title">Analytics dashboard</h3>
+        {LOOKER_URL ? (
+          <iframe className="looker-embed" title="SAWS analytics (Looker Studio)" src={LOOKER_URL} allowFullScreen />
+        ) : (
+          <p className="field-hint">Set REACT_APP_LOOKER_REPORT_URL to embed the Looker Studio report.</p>
+        )}
+      </div>
+    </DashLayout>
   );
 }

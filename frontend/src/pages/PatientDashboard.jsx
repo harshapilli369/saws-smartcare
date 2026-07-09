@@ -3,8 +3,22 @@ import { useNavigate } from 'react-router-dom';
 import { apiError, appointmentAPI, feedbackAPI, messagingAPI, servicesAPI } from '../services/api';
 import { getUser, isLoggedIn } from '../services/session';
 import ChatbotWidget from '../components/ChatbotWidget';
+import DashLayout from '../components/DashLayout';
 
 const CANCELLABLE = ['PENDING', 'APPROVED'];
+
+const NAV = [
+  { icon: '▦', label: 'Dashboard', href: '#top', active: true },
+  { icon: '📅', label: 'Book', href: '#book' },
+  { icon: '🕘', label: 'History', href: '#history' },
+  { icon: '📝', label: 'Feedback', href: '#feedback' },
+  { icon: '💬', label: 'Chat', href: '#concern' },
+];
+
+function greeting() {
+  const h = new Date().getHours();
+  return h < 12 ? 'Good morning' : h < 18 ? 'Good afternoon' : 'Good evening';
+}
 
 export default function PatientDashboard() {
   const navigate = useNavigate();
@@ -94,16 +108,86 @@ export default function PatientDashboard() {
     }
   };
 
+  const serviceName = (serviceId) => {
+    const svc = services.find((s) => s.serviceId === serviceId);
+    return svc ? svc.name : serviceId;
+  };
+
+  const upcoming = appointments.filter((a) => CANCELLABLE.includes(a.status));
+  const pendingCount = appointments.filter((a) => a.status === 'PENDING').length;
+  const firstName = user ? user.username.split(/[@\s.]/)[0] : 'there';
+  const today = new Date().toLocaleDateString('en-US', {
+    weekday: 'long',
+    year: 'numeric',
+    month: 'long',
+    day: 'numeric',
+  });
+
   return (
-    <div className="page">
-      <div className="container">
-        <h1>Patient dashboard</h1>
-        <p className="card-subtitle">Signed in as {user ? user.username : '—'}</p>
+    <DashLayout name={user ? user.username : '—'} role="Patient" nav={NAV}>
+      <h1 id="top">
+        {greeting()}, {firstName}
+      </h1>
+      <p className="dash-date">Today is {today}</p>
 
-        {notice && <div className={`alert alert-${notice.kind === 'success' ? 'success' : 'error'}`}>{notice.text}</div>}
+      {notice && <div className={`alert alert-${notice.kind === 'success' ? 'success' : 'error'}`}>{notice.text}</div>}
 
-        <div className="grid section">
-          <div className="card card-wide">
+      <div className="stat-row">
+        <div className="stat-card">
+          <div>
+            <div className="stat-card-value">{upcoming.length}</div>
+            <div className="stat-card-label">Upcoming appointments</div>
+          </div>
+          <span className="stat-card-icon">📅</span>
+        </div>
+        <div className="stat-card">
+          <div>
+            <div className="stat-card-value">{pendingCount}</div>
+            <div className="stat-card-label">Awaiting approval</div>
+          </div>
+          <span className="stat-card-icon">⏳</span>
+        </div>
+        <div className="stat-card">
+          <div>
+            <div className="stat-card-value">{appointments.length}</div>
+            <div className="stat-card-label">Total booked</div>
+          </div>
+          <span className="stat-card-icon">🗂</span>
+        </div>
+      </div>
+
+      <div className="dash-cols section">
+        <div>
+          <h2 id="history" style={{ fontSize: '1.15rem' }}>
+            Upcoming appointments
+          </h2>
+          {appointments.length === 0 ? (
+            <p className="card-subtitle">No appointments yet — book your first one below.</p>
+          ) : (
+            appointments.map((a) => (
+              <div className="appt-card" key={a.appointmentId}>
+                <div className="appt-card-info">
+                  <div className="appt-card-title">{serviceName(a.serviceId)}</div>
+                  <div className="appt-card-sub">Reference {a.appointmentId}</div>
+                </div>
+                <span className="appt-card-when">
+                  📅 {a.date}, {a.time}
+                </span>
+                <span className={`status ${String(a.status).toLowerCase()}`}>{a.status}</span>
+                {CANCELLABLE.includes(a.status) && (
+                  <button
+                    className="btn btn-secondary btn-inline"
+                    type="button"
+                    onClick={() => handleCancel(a.appointmentId)}
+                  >
+                    Cancel
+                  </button>
+                )}
+              </div>
+            ))
+          )}
+
+          <div className="card card-wide section" id="book">
             <h3 className="card-title">Book an appointment</h3>
             <form onSubmit={handleBook}>
               <div className="field">
@@ -154,7 +238,43 @@ export default function PatientDashboard() {
             </form>
           </div>
 
-          <div className="card card-wide">
+          <div className="card card-wide section" id="feedback">
+            <h3 className="card-title">Leave feedback</h3>
+            <form onSubmit={handleFeedback}>
+              <div className="field">
+                <label>Appointment</label>
+                <select
+                  value={feedback.appointmentId}
+                  onChange={(e) => setFeedback({ ...feedback, appointmentId: e.target.value })}
+                  required
+                >
+                  <option value="">Choose an appointment…</option>
+                  {appointments.map((a) => (
+                    <option key={a.appointmentId} value={a.appointmentId}>
+                      {a.appointmentId} — {serviceName(a.serviceId)} on {a.date}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div className="field">
+                <label>Feedback</label>
+                <textarea
+                  rows={3}
+                  placeholder="How was your experience?"
+                  value={feedback.feedbackText}
+                  onChange={(e) => setFeedback({ ...feedback, feedbackText: e.target.value })}
+                  required
+                />
+              </div>
+              <button className="btn" type="submit">
+                Submit feedback
+              </button>
+            </form>
+          </div>
+        </div>
+
+        <div>
+          <div className="card" id="concern" style={{ maxWidth: 'none' }}>
             <h3 className="card-title">Raise a concern</h3>
             <p className="card-subtitle">Sent to an available wellness coordinator via our messaging service.</p>
             <form onSubmit={handleConcern}>
@@ -176,89 +296,14 @@ export default function PatientDashboard() {
               )}
             </form>
           </div>
-        </div>
 
-        <div className="card card-wide section">
-          <h3 className="card-title">My appointments</h3>
-          {appointments.length === 0 ? (
-            <p className="card-subtitle">No appointments yet — book your first one above.</p>
-          ) : (
-            <div className="table-wrap">
-              <table className="table">
-                <thead>
-                  <tr>
-                    <th>Reference</th>
-                    <th>Service</th>
-                    <th>Date</th>
-                    <th>Time</th>
-                    <th>Status</th>
-                    <th />
-                  </tr>
-                </thead>
-                <tbody>
-                  {appointments.map((a) => (
-                    <tr key={a.appointmentId}>
-                      <td>{a.appointmentId}</td>
-                      <td>{a.serviceId}</td>
-                      <td>{a.date}</td>
-                      <td>{a.time}</td>
-                      <td>
-                        <span className={`status ${String(a.status).toLowerCase()}`}>{a.status}</span>
-                      </td>
-                      <td>
-                        {CANCELLABLE.includes(a.status) && (
-                          <button
-                            className="btn btn-secondary btn-inline"
-                            type="button"
-                            onClick={() => handleCancel(a.appointmentId)}
-                          >
-                            Cancel
-                          </button>
-                        )}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          )}
-        </div>
-
-        <div className="card card-wide section">
-          <h3 className="card-title">Leave feedback</h3>
-          <form onSubmit={handleFeedback}>
-            <div className="field">
-              <label>Appointment</label>
-              <select
-                value={feedback.appointmentId}
-                onChange={(e) => setFeedback({ ...feedback, appointmentId: e.target.value })}
-                required
-              >
-                <option value="">Choose an appointment…</option>
-                {appointments.map((a) => (
-                  <option key={a.appointmentId} value={a.appointmentId}>
-                    {a.appointmentId} — {a.serviceId} on {a.date}
-                  </option>
-                ))}
-              </select>
-            </div>
-            <div className="field">
-              <label>Feedback</label>
-              <textarea
-                rows={3}
-                placeholder="How was your experience?"
-                value={feedback.feedbackText}
-                onChange={(e) => setFeedback({ ...feedback, feedbackText: e.target.value })}
-                required
-              />
-            </div>
-            <button className="btn" type="submit">
-              Submit feedback
-            </button>
-          </form>
+          <div className="cta-card section">
+            <h3>Need help right away?</h3>
+            <p>Our virtual assistant can look up an appointment by its reference code, answer FAQs, and more.</p>
+          </div>
         </div>
       </div>
       <ChatbotWidget />
-    </div>
+    </DashLayout>
   );
 }
