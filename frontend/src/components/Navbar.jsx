@@ -22,8 +22,21 @@ export default function Navbar() {
         SAWS
       </Link>
       <nav className="navbar-links">
+        <Link className="navbar-link" to="/feedback">
+          Feedback
+        </Link>
         {isLoggedIn ? (
           <>
+            {role === 'Patient' && (
+              <Link className="navbar-link" to="/dashboard">
+                Dashboard
+              </Link>
+            )}
+            {role === 'Coordinator' && (
+              <Link className="navbar-link" to="/coordinator">
+                Dashboard
+              </Link>
+            )}
             <Link className="navbar-link" to="/profile">
               Profile {role && <span className="badge">{role}</span>}
             </Link>
@@ -41,6 +54,9 @@ export default function Navbar() {
             </Link>
           </>
         )}
+        <Link to={role === 'Patient' ? '/dashboard#book' : '/login'}>
+          <button className="btn btn-inline">Book appointment</button>
+        </Link>
       </nav>
     </header>
   );

@@ -60,3 +60,7 @@ venv/
 coverage/
 .nyc_output/
 local_backend_override.tf
+
+# Terraform saved plan files (contain variable values)
+*.tfplan
+tfplan

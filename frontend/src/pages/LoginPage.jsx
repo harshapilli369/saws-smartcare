@@ -55,7 +55,7 @@ export default function LoginPage() {
       localStorage.setItem('accessToken', data.accessToken);
       localStorage.setItem('refreshToken', data.refreshToken);
       localStorage.setItem('role', data.role);
-      navigate('/profile');
+      navigate(data.role === 'Coordinator' ? '/coordinator' : '/dashboard');
     } catch {
       setError('Invalid cipher code');
     } finally {
