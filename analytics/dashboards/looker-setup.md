@@ -2,8 +2,8 @@
 
 Coordinator-facing analytics dashboard for SAWS, sourced from Firestore via BigQuery.
 
-> **Live dashboard link:** _TODO — paste the shareable Looker Studio URL here once built_
-> (set sharing to **"Anyone with the link can view"**).
+> **Live dashboard link:** https://datastudio.google.com/reporting/c7da8f52-8565-4ed9-a47b-becd0a564e7c
+> (sharing must be set to **"Anyone with the link can view"** for teammates/graders to open it).
 
 ---
 
