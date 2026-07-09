@@ -22,6 +22,11 @@ resource "aws_dynamodb_table" "appointments" {
   billing_mode = "PAY_PER_REQUEST"
   hash_key     = "appointmentId"
 
+  # Feeds the cross-cloud mirror Lambda (appointments.tf): every booking or
+  # status change is replicated into GCP Firestore off this stream.
+  stream_enabled   = true
+  stream_view_type = "NEW_IMAGE"
+
   attribute {
     name = "appointmentId"
     type = "S"

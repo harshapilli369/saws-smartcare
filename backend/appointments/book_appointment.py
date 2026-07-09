@@ -1,48 +1,43 @@
 import json
 import uuid
-import boto3
-from datetime import datetime
 
-dynamodb = boto3.resource('dynamodb')
-sqs = boto3.client('sqs')
+from appointments_common import (
+    appointments_table,
+    enqueue_notification,
+    get_username,
+    now_iso,
+    response,
+    write_log,
+)
 
-appointments_table = dynamodb.Table('saws-appointments')
-SQS_QUEUE_URL = 'https://sqs.us-east-1.amazonaws.com/<account-id>/saws-appointment-queue'
+REQUIRED_FIELDS = ['serviceId', 'date', 'time']
 
 
 def lambda_handler(event, context):
-    body = json.loads(event.get('body', '{}'))
-    patient_id = body.get('patientId')
-    service_id = body.get('serviceId')
-    appointment_date = body.get('date')
-    appointment_time = body.get('time')
+    username = get_username(event)
+    if not username:
+        return response(401, 'Missing or invalid authorization')
 
-    if not all([patient_id, service_id, appointment_date, appointment_time]):
-        return _response(400, {'message': 'Missing required fields'})
+    body = json.loads(event.get('body') or '{}')
+    missing = [field for field in REQUIRED_FIELDS if not body.get(field)]
+    if missing:
+        return response(400, f'Missing required fields: {", ".join(missing)}')
 
-    ref_code = str(uuid.uuid4())[:8].upper()
+    appointment_id = uuid.uuid4().hex[:8].upper()
+    timestamp = now_iso()
 
     appointments_table.put_item(Item={
-        'appointmentId': ref_code,
-        'patientId': patient_id,
-        'serviceId': service_id,
-        'date': appointment_date,
-        'time': appointment_time,
+        'appointmentId': appointment_id,
+        'patientUsername': username,
+        'serviceId': body['serviceId'],
+        'date': body['date'],
+        'time': body['time'],
         'status': 'PENDING',
-        'createdAt': datetime.utcnow().isoformat(),
+        'createdAt': timestamp,
+        'updatedAt': timestamp,
     })
 
-    sqs.send_message(
-        QueueUrl=SQS_QUEUE_URL,
-        MessageBody=json.dumps({'appointmentId': ref_code, 'patientId': patient_id, 'action': 'BOOK'}),
-    )
+    write_log(appointment_id, 'BOOK', username, f"Booked for {body['date']} {body['time']}")
+    enqueue_notification('BOOK', appointment_id, username)
 
-    return _response(201, {'message': 'Appointment booked', 'referenceCode': ref_code})
-
-
-def _response(status_code, body):
-    return {
-        'statusCode': status_code,
-        'headers': {'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*'},
-        'body': json.dumps(body),
-    }
+    return response(201, 'Appointment booked', {'appointmentId': appointment_id, 'status': 'PENDING'})
