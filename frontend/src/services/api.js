@@ -1,31 +1,41 @@
 import axios from 'axios';
 
+// Auth and appointments are separate API Gateways (terraform outputs
+// auth_api_endpoint / appointments_api_endpoint). REACT_APP_API_BASE_URL
+// remains as a single-URL fallback should they ever be unified.
 const API_BASE = process.env.REACT_APP_API_BASE_URL;
+const AUTH_API_BASE = process.env.REACT_APP_AUTH_API_URL || API_BASE;
+const APPOINTMENTS_API_BASE = process.env.REACT_APP_APPOINTMENTS_API_URL || API_BASE;
 const PUBLISH_CONCERN_URL = process.env.REACT_APP_PUBLISH_CONCERN_URL;
 const GCP_PROJECT_ID = process.env.REACT_APP_GCP_PROJECT_ID;
 const FIREBASE_API_KEY = process.env.REACT_APP_FIREBASE_API_KEY;
 
-// Shared client for the AWS API Gateway endpoints. Protected routes expect
-// `Authorization: Bearer <Cognito ID token>` (docs/api/api-contract.md §1);
-// the token appears in localStorage once stage-3 login succeeds.
-const api = axios.create({ baseURL: API_BASE });
-api.interceptors.request.use((config) => {
+// Protected routes expect `Authorization: Bearer <Cognito ID token>`
+// (docs/api/api-contract.md §1); the token appears in localStorage once
+// stage-3 login succeeds.
+function withAuthHeader(config) {
   const idToken = localStorage.getItem('idToken');
   if (idToken) config.headers.Authorization = `Bearer ${idToken}`;
   return config;
-});
+}
+
+const authApi = axios.create({ baseURL: AUTH_API_BASE });
+authApi.interceptors.request.use(withAuthHeader);
+
+const api = axios.create({ baseURL: APPOINTMENTS_API_BASE });
+api.interceptors.request.use(withAuthHeader);
 
 export function apiError(err, fallback) {
   return (err.response && err.response.data && err.response.data.message) || fallback;
 }
 
 export const authAPI = {
-  register: (data) => api.post('/auth/register', data).then((res) => res.data),
-  loginStage1: (data) => api.post('/auth/login/stage1', data).then((res) => res.data),
-  loginStage2: (data) => api.post('/auth/login/stage2', data).then((res) => res.data),
-  loginStage3: (data) => api.post('/auth/login/stage3', data).then((res) => res.data),
+  register: (data) => authApi.post('/auth/register', data).then((res) => res.data),
+  loginStage1: (data) => authApi.post('/auth/login/stage1', data).then((res) => res.data),
+  loginStage2: (data) => authApi.post('/auth/login/stage2', data).then((res) => res.data),
+  loginStage3: (data) => authApi.post('/auth/login/stage3', data).then((res) => res.data),
   getProfile: (idToken) =>
-    api.get('/auth/me', { headers: { Authorization: `Bearer ${idToken}` } }).then((res) => res.data),
+    authApi.get('/auth/me', { headers: { Authorization: `Bearer ${idToken}` } }).then((res) => res.data),
 };
 
 // Endpoints below follow the shared contract envelope { message, data }.
