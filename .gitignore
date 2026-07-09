@@ -22,9 +22,8 @@ out/
 aws-exports.js
 
 # GCP credentials
-*.json
-!package.json
-!tsconfig.json
+*credentials*.json
+*service-account*.json
 
 # Terraform state
 **/.terraform/
@@ -60,3 +59,4 @@ venv/
 # Coverage
 coverage/
 .nyc_output/
+local_backend_override.tf

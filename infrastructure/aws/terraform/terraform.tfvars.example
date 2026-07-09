@@ -1,2 +1,5 @@
 aws_region  = "us-east-1"
 environment = "dev"
+
+# Recipient of SNS notifications (must confirm the subscription email once)
+notification_email = "you@example.com"
