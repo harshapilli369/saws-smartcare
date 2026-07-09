@@ -2,6 +2,22 @@
 
 **Services researched:** AWS Lex, Google Dialogflow ES, GCP Cloud Functions, Firestore
 
+> **Sprint 2 update:** implementation landed on `member-4-chatbot-prototype`
+> per the decisions below, fully deployed and live-verified against GCP
+> project `serverless-project-501905` on 2026-07-09 — including the
+> Dialogflow ES agent itself, created and configured entirely via Terraform +
+> the Dialogflow API (no console step needed, despite that being assumed
+> impossible earlier in the sprint). All 5 intents are live with training
+> phrases, webhook fulfillment, and real Firestore data; utterances were
+> verified through Dialogflow's actual `detectIntent` API end to end,
+> including the Pub/Sub → messaging concern handoff. See
+> [chatbot/README.md](../../chatbot/README.md) for deploy/test steps and
+> [docs/testing/chatbot-utterance-tests.md](../testing/chatbot-utterance-tests.md)
+> for the utterance test table and full evidence, including a couple of real
+> bugs the live testing caught that mocked tests couldn't, and console
+> screenshots (`docs/testing/screenshots/chatbot/`) matching the API-verified
+> results exactly. Nothing outstanding on this module.
+
 ---
 
 ## 1. What we need to build
