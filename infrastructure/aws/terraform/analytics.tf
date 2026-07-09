@@ -27,8 +27,19 @@ resource "aws_lambda_function" "analyze_sentiment" {
   environment {
     variables = {
       FEEDBACK_TABLE_NAME = aws_dynamodb_table.feedback.name
+      GOOGLE_API_KEY      = var.google_api_key
     }
   }
+}
+
+# Sentiment engine key. Learner Lab's LabRole can't call Amazon Comprehend, so
+# sentiment uses the Google Natural Language API instead (§9 leaves the engine to
+# this module). Provide via `TF_VAR_google_api_key` or a non-committed .tfvars —
+# never hardcode it (see .gitignore: *.tfvars).
+variable "google_api_key" {
+  description = "API key for the Google Cloud Natural Language API"
+  type        = string
+  sensitive   = true
 }
 
 # Event-driven trigger: the feedback table's DynamoDB Stream invokes the Lambda
