@@ -21,6 +21,14 @@ terraform {
 provider "google" {
   project = var.gcp_project_id
   region  = var.gcp_region
+
+  # Some APIs (Dialogflow ES among them) don't reliably pick up
+  # quota_project_id from the ADC file when authenticating as a user
+  # (authorized_user credentials from `gcloud auth application-default
+  # login`) rather than a service account — these two force every request to
+  # carry the right billing/quota project regardless.
+  user_project_override = true
+  billing_project       = var.gcp_project_id
 }
 
 variable "gcp_project_id" {}
@@ -34,29 +42,43 @@ resource "google_firestore_database" "saws" {
   type        = "FIRESTORE_NATIVE"
 }
 
-# ── Cloud Functions ───────────────────────────────────────────────────────────
-# (messaging's Pub/Sub + functions live in module-owned messaging.tf)
-resource "google_cloudfunctions2_function" "chatbot_fulfillment" {
-  name     = "saws-chatbot-fulfillment-${var.environment}"
-  location = var.gcp_region
-
-  build_config {
-    runtime     = "nodejs20"
-    entry_point = "fulfillment"
-    source {
-      storage_source {
-        bucket = google_storage_bucket.functions.name
-        object = "chatbot/function.zip"
-      }
-    }
-  }
-
-  service_config {
-    max_instance_count = 10
-    available_memory   = "256M"
-    timeout_seconds    = 60
-  }
+# ── IAM: default compute SA needs these for Cloud Functions Gen2 + Firestore ──
+# Newer GCP projects don't auto-grant either of these to the default compute
+# SA, which is what our Gen2 functions run as (no custom runtime SA
+# configured) and what Cloud Build uses to build them. Without
+# cloudbuild.builds.builder, every google_cloudfunctions2_function resource
+# fails to deploy at all; without datastore.user, a deployed function 500s on
+# its first Firestore call (PERMISSION_DENIED). Discovered the hard way
+# deploying chatbot.tf + messaging.tf against a fresh project.
+#
+# Built from the project number rather than
+# data.google_compute_default_service_account, which requires the Compute
+# Engine API to be enabled just to do the lookup — an API this project has no
+# other reason to turn on.
+data "google_project" "current" {
+  project_id = var.gcp_project_id
 }
+
+locals {
+  default_compute_sa = "${data.google_project.current.number}-compute@developer.gserviceaccount.com"
+}
+
+resource "google_project_iam_member" "default_compute_cloudbuild_builder" {
+  project = var.gcp_project_id
+  role    = "roles/cloudbuild.builds.builder"
+  member  = "serviceAccount:${local.default_compute_sa}"
+}
+
+resource "google_project_iam_member" "default_compute_datastore_user" {
+  project = var.gcp_project_id
+  role    = "roles/datastore.user"
+  member  = "serviceAccount:${local.default_compute_sa}"
+}
+
+# ── Cloud Functions ───────────────────────────────────────────────────────────
+# (chatbot's fulfillment function lives in module-owned chatbot.tf, messaging's
+# Pub/Sub + functions live in module-owned messaging.tf — same per-module
+# pattern as the AWS side's auth.tf / notifications.tf)
 
 # ── Cloud Run (React Frontend) ────────────────────────────────────────────────
 resource "google_cloud_run_v2_service" "frontend" {

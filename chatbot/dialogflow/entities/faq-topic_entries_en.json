@@ -1,0 +1,44 @@
+[
+  {
+    "value": "hours",
+    "synonyms": [
+      "hours",
+      "opening hours",
+      "operating hours",
+      "when are you open"
+    ]
+  },
+  {
+    "value": "booking",
+    "synonyms": [
+      "booking",
+      "how to book",
+      "make an appointment"
+    ]
+  },
+  {
+    "value": "cancellation",
+    "synonyms": [
+      "cancellation",
+      "cancel",
+      "cancel an appointment"
+    ]
+  },
+  {
+    "value": "insurance",
+    "synonyms": [
+      "insurance",
+      "insurance provider",
+      "do you take insurance"
+    ]
+  },
+  {
+    "value": "login",
+    "synonyms": [
+      "login",
+      "log in",
+      "sign in",
+      "signing in"
+    ]
+  }
+]

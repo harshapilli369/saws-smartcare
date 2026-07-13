@@ -1,0 +1,35 @@
+[
+  {
+    "value": "yoga",
+    "synonyms": [
+      "yoga",
+      "yoga classes",
+      "yoga sessions"
+    ]
+  },
+  {
+    "value": "physiotherapy",
+    "synonyms": [
+      "physiotherapy",
+      "physio",
+      "physical therapy"
+    ]
+  },
+  {
+    "value": "nutrition",
+    "synonyms": [
+      "nutrition",
+      "nutrition coaching",
+      "diet coaching"
+    ]
+  },
+  {
+    "value": "mental-health",
+    "synonyms": [
+      "mental health",
+      "counselling",
+      "counseling",
+      "therapy"
+    ]
+  }
+]

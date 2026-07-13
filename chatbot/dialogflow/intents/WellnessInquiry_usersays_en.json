@@ -1,0 +1,104 @@
+[
+  {
+    "id": "eb034bb4-5c1f-41de-bd68-7ac2cc26d472",
+    "data": [
+      {
+        "text": "What "
+      },
+      {
+        "text": "yoga",
+        "alias": "serviceType",
+        "meta": "@service-type",
+        "userDefined": true
+      },
+      {
+        "text": " services do you offer?"
+      }
+    ],
+    "isTemplate": false,
+    "count": 0,
+    "updated": 0
+  },
+  {
+    "id": "c9a8a448-dc3f-4d59-816c-2458f3ffdb08",
+    "data": [
+      {
+        "text": "Do you have any "
+      },
+      {
+        "text": "physiotherapy",
+        "alias": "serviceType",
+        "meta": "@service-type",
+        "userDefined": true
+      },
+      {
+        "text": " options?"
+      }
+    ],
+    "isTemplate": false,
+    "count": 0,
+    "updated": 0
+  },
+  {
+    "id": "81ac62e6-8ba5-4485-950d-96cfb98b67a8",
+    "data": [
+      {
+        "text": "Tell me about your "
+      },
+      {
+        "text": "nutrition",
+        "alias": "serviceType",
+        "meta": "@service-type",
+        "userDefined": true
+      },
+      {
+        "text": " coaching"
+      }
+    ],
+    "isTemplate": false,
+    "count": 0,
+    "updated": 0
+  },
+  {
+    "id": "ebaea89a-2c31-4ccb-bffa-0f416cb6367e",
+    "data": [
+      {
+        "text": "I need "
+      },
+      {
+        "text": "mental-health",
+        "alias": "serviceType",
+        "meta": "@service-type",
+        "userDefined": true
+      },
+      {
+        "text": " support"
+      }
+    ],
+    "isTemplate": false,
+    "count": 0,
+    "updated": 0
+  },
+  {
+    "id": "c3ae4d21-a296-4a0d-99d0-f0320399b9d9",
+    "data": [
+      {
+        "text": "Do you offer astrology?"
+      }
+    ],
+    "isTemplate": false,
+    "count": 0,
+    "updated": 0
+  },
+  {
+    "id": "b2bb0da1-b4b4-4e8a-b364-c14550d003b3",
+    "data": [
+      {
+        "text": "What wellness services do you offer?"
+      }
+    ],
+    "isTemplate": false,
+    "count": 0,
+    "updated": 0
+  }
+]

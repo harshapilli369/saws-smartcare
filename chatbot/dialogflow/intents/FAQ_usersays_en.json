@@ -1,0 +1,95 @@
+[
+  {
+    "id": "35e1020b-5453-4324-9a51-4ba20de93eaf",
+    "data": [
+      {
+        "text": "What are your "
+      },
+      {
+        "text": "hours",
+        "alias": "topic",
+        "meta": "@faq-topic",
+        "userDefined": true
+      },
+      {
+        "text": "?"
+      }
+    ],
+    "isTemplate": false,
+    "count": 0,
+    "updated": 0
+  },
+  {
+    "id": "57fdec4a-4c0a-4602-9ab6-a83dd49856f8",
+    "data": [
+      {
+        "text": "What time are you open?"
+      }
+    ],
+    "isTemplate": false,
+    "count": 0,
+    "updated": 0
+  },
+  {
+    "id": "53798aee-647d-4ff7-9d74-1f66f1c9316c",
+    "data": [
+      {
+        "text": "How do I cancel an appointment?"
+      }
+    ],
+    "isTemplate": false,
+    "count": 0,
+    "updated": 0
+  },
+  {
+    "id": "aa0000a3-7f54-4c80-8f4b-55c179ea5fe8",
+    "data": [
+      {
+        "text": "Do you accept "
+      },
+      {
+        "text": "insurance",
+        "alias": "topic",
+        "meta": "@faq-topic",
+        "userDefined": true
+      },
+      {
+        "text": "?"
+      }
+    ],
+    "isTemplate": false,
+    "count": 0,
+    "updated": 0
+  },
+  {
+    "id": "7b5252c4-da3b-43c8-9144-bd53e9b45f12",
+    "data": [
+      {
+        "text": "How does "
+      },
+      {
+        "text": "login",
+        "alias": "topic",
+        "meta": "@faq-topic",
+        "userDefined": true
+      },
+      {
+        "text": " work?"
+      }
+    ],
+    "isTemplate": false,
+    "count": 0,
+    "updated": 0
+  },
+  {
+    "id": "0ad117d6-a16e-4adf-a369-b120344b9466",
+    "data": [
+      {
+        "text": "What is your policy on unicorns?"
+      }
+    ],
+    "isTemplate": false,
+    "count": 0,
+    "updated": 0
+  }
+]

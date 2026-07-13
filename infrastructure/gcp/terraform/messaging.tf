@@ -60,6 +60,13 @@ resource "google_cloudfunctions2_function" "message_handler" {
     available_memory   = "256M"
     timeout_seconds    = 60
   }
+
+  # Needs both roles granted in main.tf on the default compute SA (build +
+  # Firestore access) to exist before this can build/run successfully.
+  depends_on = [
+    google_project_iam_member.default_compute_cloudbuild_builder,
+    google_project_iam_member.default_compute_datastore_user,
+  ]
 }
 
 # ── Publisher: HTTP endpoint for the frontend form / chatbot ─────────────────
@@ -86,6 +93,13 @@ resource "google_cloudfunctions2_function" "publish_concern" {
       CONCERNS_TOPIC = google_pubsub_topic.patient_concerns.name
     }
   }
+
+  # Needs both roles granted in main.tf on the default compute SA (build +
+  # Firestore access) to exist before this can build/run successfully.
+  depends_on = [
+    google_project_iam_member.default_compute_cloudbuild_builder,
+    google_project_iam_member.default_compute_datastore_user,
+  ]
 }
 
 # Gen-2 functions are Cloud Run services under the hood, so invocation is
