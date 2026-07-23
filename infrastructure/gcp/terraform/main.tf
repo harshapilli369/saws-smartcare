@@ -13,7 +13,12 @@ terraform {
     }
   }
   backend "gcs" {
-    bucket = "saws-terraform-state-gcp"
+    # Was "saws-terraform-state-gcp" -- that bucket doesn't exist. The real,
+    # already-in-use state (Firestore, chatbot/messaging Cloud Functions)
+    # lives in serverless-project-501905-tfstate; pointing here so
+    # `terraform init` reaches the actual deployed resources instead of
+    # starting a second, empty state.
+    bucket = "serverless-project-501905-tfstate"
     prefix = "gcp/terraform.tfstate"
   }
 }

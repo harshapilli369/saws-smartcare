@@ -14,6 +14,9 @@ Multi-cloud deployment:
 - **AWS**: Authentication (Cognito), Lambda functions, DynamoDB, SQS, SNS
 - **GCP**: Dialogflow chatbot, Cloud Functions, Firestore, Pub/Sub, Cloud Run, Looker Studio
 
+See [docs/architecture/architecture-diagram.md](docs/architecture/architecture-diagram.md) for the
+full system diagram, including the two AWS→GCP cross-cloud mirrors (appointments and feedback).
+
 ## Modules
 
 | # | Module | Cloud | Technologies |

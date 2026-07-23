@@ -77,6 +77,13 @@ resource "aws_dynamodb_table" "feedback" {
   billing_mode = "PAY_PER_REQUEST"
   hash_key     = "feedbackId"
 
+  # Feeds both the sentiment Lambda (analytics.tf) and the cross-cloud
+  # export Lambda (feedback_export.tf). Flagged as required back when this
+  # table was first added (see analytics.tf's original comment) but not
+  # applied until the export Lambda needed it too.
+  stream_enabled   = true
+  stream_view_type = "NEW_AND_OLD_IMAGES"
+
   attribute {
     name = "feedbackId"
     type = "S"
