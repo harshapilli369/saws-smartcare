@@ -2,8 +2,14 @@
 
 Coordinator-facing analytics dashboard for SAWS, sourced from Firestore via BigQuery.
 
-> **Live dashboard link:** https://datastudio.google.com/reporting/c7da8f52-8565-4ed9-a47b-becd0a564e7c
-> (sharing must be set to **"Anyone with the link can view"** for teammates/graders to open it).
+> **Live dashboard link:** _TBD — rebuild pending._
+> The previous report (`c7da8f52-…`) was bound to the old GCP project's BigQuery and no longer
+> resolves. The team now shares project **`serverless-project-501905`**; rebuild the report there
+> (§2) and paste the new URL here.
+>
+> Sharing must be set to **"Anyone with the link can view"** — the dashboard is required to be
+> visible to *all* user types including guests, and that is the reason Looker Studio was chosen
+> over QuickSight (anonymous viewing is a paid feature there).
 
 ---
 
@@ -11,7 +17,7 @@ Coordinator-facing analytics dashboard for SAWS, sourced from Firestore via BigQ
 
 Looker Studio does not read Firestore directly, so the two collections are exported to BigQuery
 and Looker connects to BigQuery. Both collections arrive in Firestore via the AWS→GCP mirror:
-feedback (with the sentiment fields the Comprehend Lambda writes) and appointments both
+feedback (with the sentiment fields the sentiment Lambda writes) and appointments both
 originate in AWS DynamoDB — see `docs/architecture/architectural_decisions.md` §9.
 
 **Option A — Firebase "Stream Firestore to BigQuery" extension (recommended, near real-time):**
@@ -69,16 +75,32 @@ Create a new Looker Studio report and add both BigQuery tables as data sources.
 
 ## 3. Seeding data for the demo
 
-Run the seed script so the charts aren't empty:
+Check whether the live mirror has already populated the collections before seeding — if `feedback`
+and `appointments` hold real rows, skip this step rather than mixing seed docs into real data.
+
+Authentication is Application Default Credentials, not a service-account key file: the shared
+project blocks service-account key creation by org policy, and the appointments mirror uses
+keyless Workload Identity Federation for the same reason.
+
 ```bash
-export GOOGLE_APPLICATION_CREDENTIALS=/path/to/key.json
-export GCLOUD_PROJECT=<your-gcp-project-id>
-node analytics/dashboards/seed_data.js
+gcloud auth application-default login
+cd analytics/dashboards && npm install     # seed_data.js needs @google-cloud/firestore
+GCLOUD_PROJECT=serverless-project-501905 npm run seed
 ```
+
 The seed feedback docs already include the flat `sentimentScore`/`sentimentMagnitude`/`sentimentLabel`
 fields, so the charts render without the live pipeline. For real scores end to end, submit feedback
-through the AWS `/feedback` endpoint — the Comprehend Lambda (`backend/feedback/analyze_sentiment.py`)
-fills those fields in and the mirror copies them to Firestore.
+through the AWS `/feedback` endpoint — the sentiment Lambda (`backend/feedback/analyze_sentiment.py`)
+scores it via the **Google Natural Language API** and writes those fields back into the same
+DynamoDB row, and the mirror copies them to Firestore. (Comprehend was the original choice but the
+Learner Lab `LabRole` is not authorized for `comprehend:DetectSentiment`.)
+
+The Natural Language API must be enabled in the project and an API key issued for it — that key is
+supplied to the AWS side as `google_api_key` in `infrastructure/aws/terraform/terraform.tfvars`:
+
+```bash
+gcloud services enable language.googleapis.com
+```
 
 ---
 
@@ -87,4 +109,6 @@ fills those fields in and the mirror copies them to Firestore.
 1. **Share** → Manage access → "Anyone with the link can view". Paste the URL at the top of this file.
 2. Capture for the sprint report:
    - Screenshot of the full dashboard.
-   - Screenshot of a `feedback` doc in the Firestore console showing the nested `sentiment` object.
+   - Screenshot of a `feedback` doc in the Firestore console showing the flat `sentimentScore` /
+     `sentimentMagnitude` / `sentimentLabel` fields.
+   - Screenshot of the `saws_analytics` dataset in BigQuery (`bq ls saws_analytics`).
