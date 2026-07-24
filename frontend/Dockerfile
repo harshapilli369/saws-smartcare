@@ -3,13 +3,30 @@ WORKDIR /app
 COPY package*.json ./
 RUN npm ci
 COPY . .
-# CRA inlines REACT_APP_* vars into the static bundle at build time, so the
-# API URL has to be supplied here rather than as a container runtime env var.
+# CRA inlines REACT_APP_* vars into the static bundle at build time, so they
+# have to be supplied here rather than as container runtime env vars.
 ARG REACT_APP_API_BASE_URL
+ARG REACT_APP_AUTH_API_URL
+ARG REACT_APP_APPOINTMENTS_API_URL
+ARG REACT_APP_PUBLISH_CONCERN_URL
+ARG REACT_APP_DF_AGENT_ID
+ARG REACT_APP_GCP_PROJECT_ID
+ARG REACT_APP_FIREBASE_API_KEY
+ARG REACT_APP_LOOKER_REPORT_URL
 ENV REACT_APP_API_BASE_URL=$REACT_APP_API_BASE_URL
+ENV REACT_APP_AUTH_API_URL=$REACT_APP_AUTH_API_URL
+ENV REACT_APP_APPOINTMENTS_API_URL=$REACT_APP_APPOINTMENTS_API_URL
+ENV REACT_APP_PUBLISH_CONCERN_URL=$REACT_APP_PUBLISH_CONCERN_URL
+ENV REACT_APP_DF_AGENT_ID=$REACT_APP_DF_AGENT_ID
+ENV REACT_APP_GCP_PROJECT_ID=$REACT_APP_GCP_PROJECT_ID
+ENV REACT_APP_FIREBASE_API_KEY=$REACT_APP_FIREBASE_API_KEY
+ENV REACT_APP_LOOKER_REPORT_URL=$REACT_APP_LOOKER_REPORT_URL
 RUN npm run build
 
 FROM nginx:alpine
 COPY --from=build /app/build /usr/share/nginx/html
-EXPOSE 80
+# Cloud Run's service definition (main.tf) expects the container on 8080, not
+# nginx's default of 80.
+RUN sed -i 's/listen\s\+80;/listen 8080;/' /etc/nginx/conf.d/default.conf
+EXPOSE 8080
 CMD ["nginx", "-g", "daemon off;"]

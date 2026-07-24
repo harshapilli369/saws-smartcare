@@ -47,6 +47,42 @@ resource "google_firestore_database" "saws" {
   type        = "FIRESTORE_NATIVE"
 }
 
+# Public read on communicationLogs (Sprint 2 course scope, same public-access
+# pattern used for the chatbot webhook invoker and the frontend Cloud Run IAM
+# member below) — the coordinator dashboard reads via the plain Firestore REST
+# API + an API key, not an authenticated Firebase session, so rules scoped to
+# a specific patient/coordinator wouldn't work against the code as written.
+# Everything else stays default-denied.
+resource "google_firebaserules_ruleset" "firestore" {
+  project = var.gcp_project_id
+
+  source {
+    files {
+      name    = "firestore.rules"
+      content = <<-EOT
+        rules_version = '2';
+        service cloud.firestore {
+          match /databases/{database}/documents {
+            match /communicationLogs/{docId} {
+              allow read: if true;
+              allow write: if false;
+            }
+            match /{document=**} {
+              allow read, write: if false;
+            }
+          }
+        }
+      EOT
+    }
+  }
+}
+
+resource "google_firebaserules_release" "firestore" {
+  project      = var.gcp_project_id
+  name         = "cloud.firestore"
+  ruleset_name = "projects/${var.gcp_project_id}/rulesets/${google_firebaserules_ruleset.firestore.name}"
+}
+
 # ── IAM: default compute SA needs these for Cloud Functions Gen2 + Firestore ──
 # Newer GCP projects don't auto-grant either of these to the default compute
 # SA, which is what our Gen2 functions run as (no custom runtime SA
