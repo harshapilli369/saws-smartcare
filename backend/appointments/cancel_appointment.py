@@ -1,10 +1,11 @@
 from appointments_common import (
+    AuthorizationError,
     appointments_table,
     enqueue_notification,
     get_appointment_or_none,
     get_path_param,
-    get_username,
     now_iso,
+    require_authenticated,
     response,
     write_log,
 )
@@ -13,9 +14,10 @@ CANCELLABLE_STATUSES = {'PENDING', 'APPROVED'}
 
 
 def lambda_handler(event, context):
-    username = get_username(event)
-    if not username:
-        return response(401, 'Missing or invalid authorization')
+    try:
+        username = require_authenticated(event)
+    except AuthorizationError as exc:
+        return response(exc.status, exc.message)
 
     appointment_id = get_path_param(event, 'appointmentId')
     appointment = get_appointment_or_none(appointment_id)
