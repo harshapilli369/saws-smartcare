@@ -7,6 +7,14 @@ import boto3
 
 from cipher_utils import caesar_encode
 from hashing_utils import hash_text
+from validation_utils import (
+    ValidationError,
+    parse_json_body,
+    require,
+    validate_choice,
+    validate_email,
+    validate_length,
+)
 
 cognito = boto3.client('cognito-idp')
 dynamodb = boto3.resource('dynamodb')
@@ -21,16 +29,17 @@ ROLE_GROUPS = {'PATIENT': 'Patients', 'COORDINATOR': 'Coordinators'}
 
 
 def lambda_handler(event, context):
-    body = json.loads(event.get('body', '{}'))
-    missing = [field for field in REQUIRED_FIELDS if not body.get(field)]
-    if missing:
-        return _response(400, {'message': f'Missing required fields: {", ".join(missing)}'})
-
-    username = body['email'].strip().lower()
-    role = body['role'].strip().upper()
-
-    if role not in ROLE_GROUPS:
-        return _response(400, {'message': 'role must be PATIENT or COORDINATOR'})
+    try:
+        body = parse_json_body(event)
+        require(body, *REQUIRED_FIELDS)
+        username = validate_email(body['email'])
+        role = validate_choice(body['role'], 'role', ROLE_GROUPS.keys())
+        validate_length(body['password'], 'password')
+        validate_length(body['securityQuestion'], 'securityQuestion')
+        validate_length(body['securityAnswer'], 'securityAnswer')
+        validate_length(body['healthcareCode'], 'healthcareCode')
+    except ValidationError as exc:
+        return _response(400, {'message': exc.message})
 
     try:
         cognito.admin_create_user(

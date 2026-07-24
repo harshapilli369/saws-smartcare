@@ -28,7 +28,7 @@ def make_event(body):
 @patch('stage1_cognito_login.cognito')
 def test_successful_login_opens_session(mock_cognito, mock_security_table, mock_sessions_table):
     _install_fake_exceptions(mock_cognito)
-    mock_cognito.initiate_auth.return_value = {
+    mock_cognito.admin_initiate_auth.return_value = {
         'AuthenticationResult': {'AccessToken': 'access', 'IdToken': 'id', 'RefreshToken': 'refresh'}
     }
     mock_security_table.get_item.return_value = {'Item': {'username': 'pat@example.com', 'securityQuestion': "What is your pet's name?"}}
@@ -52,7 +52,7 @@ def test_successful_login_opens_session(mock_cognito, mock_security_table, mock_
 @patch('stage1_cognito_login.cognito')
 def test_wrong_password_returns_401(mock_cognito, mock_security_table, mock_sessions_table):
     _install_fake_exceptions(mock_cognito)
-    mock_cognito.initiate_auth.side_effect = FakeNotAuthorized()
+    mock_cognito.admin_initiate_auth.side_effect = FakeNotAuthorized()
 
     result = lambda_handler(make_event({'username': 'pat@example.com', 'password': 'wrong'}), None)
     assert result['statusCode'] == 401
@@ -71,7 +71,7 @@ def test_missing_fields_returns_400(mock_cognito, mock_security_table, mock_sess
 @patch('stage1_cognito_login.cognito')
 def test_missing_security_record_returns_404(mock_cognito, mock_security_table, mock_sessions_table):
     _install_fake_exceptions(mock_cognito)
-    mock_cognito.initiate_auth.return_value = {
+    mock_cognito.admin_initiate_auth.return_value = {
         'AuthenticationResult': {'AccessToken': 'a', 'IdToken': 'i', 'RefreshToken': 'r'}
     }
     mock_security_table.get_item.return_value = {}

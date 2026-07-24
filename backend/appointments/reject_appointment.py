@@ -1,28 +1,31 @@
-import json
-
 from appointments_common import (
+    AuthorizationError,
+    ValidationError,
     appointments_table,
     enqueue_notification,
     get_appointment_or_none,
     get_path_param,
-    get_username,
-    is_coordinator,
     now_iso,
+    parse_json_body,
+    require,
+    require_coordinator,
     response,
+    validate_length,
     write_log,
 )
 
 
 def lambda_handler(event, context):
-    if not is_coordinator(event):
-        return response(403, 'Coordinator role required')
+    try:
+        coordinator_username = require_coordinator(event)
+        body = parse_json_body(event)
+        require(body, 'rejectionReason')
+        rejection_reason = validate_length(body['rejectionReason'], 'rejectionReason').strip()
+    except AuthorizationError as exc:
+        return response(exc.status, exc.message)
+    except ValidationError as exc:
+        return response(400, exc.message)
 
-    body = json.loads(event.get('body') or '{}')
-    rejection_reason = body.get('rejectionReason', '').strip()
-    if not rejection_reason:
-        return response(400, 'rejectionReason is required')
-
-    coordinator_username = get_username(event)
     appointment_id = get_path_param(event, 'appointmentId')
     appointment = get_appointment_or_none(appointment_id)
 
