@@ -3,8 +3,15 @@ import json
 import os
 import boto3
 
-from auth_sessions import delete_session, get_active_session, mark_fully_authenticated
+from auth_sessions import (
+    MAX_FAILED_ATTEMPTS,
+    delete_session,
+    get_active_session,
+    mark_fully_authenticated,
+    register_failed_attempt,
+)
 from hashing_utils import hash_text
+from validation_utils import ValidationError, parse_json_body, require, validate_length
 
 dynamodb = boto3.resource('dynamodb')
 security_table = dynamodb.Table(os.environ.get('USER_SECURITY_TABLE_NAME', 'UserSecurity'))
@@ -12,24 +19,31 @@ sessions_table = dynamodb.Table(os.environ.get('AUTH_SESSIONS_TABLE_NAME', 'Auth
 sqs = boto3.client('sqs')
 NOTIFICATIONS_QUEUE_URL = os.environ.get('NOTIFICATIONS_QUEUE_URL', '')
 
+# Same opaque message for bad/expired/locked sessions (see stage 2).
+_SESSION_GONE = {'message': 'Invalid or expired login session, please sign in again'}
+
 
 def lambda_handler(event, context):
-    body = json.loads(event.get('body', '{}'))
-    session_id = body.get('sessionId')
-    answer = body.get('cipherAnswer', '').strip().upper()
-
-    if not session_id or not answer:
-        return _response(400, {'message': 'sessionId and cipherAnswer are required'})
+    try:
+        body = parse_json_body(event)
+        require(body, 'sessionId', 'cipherAnswer')
+        session_id = validate_length(body['sessionId'], 'sessionId')
+        answer = validate_length(body['cipherAnswer'], 'cipherAnswer').strip().upper()
+    except ValidationError as exc:
+        return _response(400, {'message': exc.message})
 
     session = get_active_session(sessions_table, session_id)
     if not session or not session.get('stage2Done') or session.get('stage3Done'):
-        return _response(401, {'message': 'Invalid or expired login session, please sign in again'})
+        return _response(401, _SESSION_GONE)
 
     security = security_table.get_item(Key={'username': session['username']}).get('Item')
     if not security:
         return _response(404, {'message': 'User profile not found'})
 
     if hash_text(answer) != security.get('caesarAnswerHash'):
+        if register_failed_attempt(sessions_table, session_id) >= MAX_FAILED_ATTEMPTS:
+            delete_session(sessions_table, session_id)
+            return _response(401, _SESSION_GONE)
         return _response(401, {'message': 'Invalid cipher code'})
 
     mark_fully_authenticated(sessions_table, session_id)

@@ -58,9 +58,30 @@ def test_correct_answer_passes(mock_sessions_table, mock_security_table):
 def test_wrong_answer_fails(mock_sessions_table, mock_security_table):
     mock_sessions_table.get_item.return_value = {'Item': active_session()}
     mock_security_table.get_item.return_value = {'Item': security_record()}
+    # First wrong try: counter is now 1, well under the lockout threshold.
+    mock_sessions_table.update_item.return_value = {'Attributes': {'failedAttempts': 1}}
 
     result = lambda_handler(make_event({'sessionId': 's1', 'answer': 'wrong'}), None)
+    body = json.loads(result['body'])
     assert result['statusCode'] == 401
+    assert body['message'] == 'Incorrect security answer'
+    mock_sessions_table.delete_item.assert_not_called()
+
+
+@patch('stage2_security_qa.security_table')
+@patch('stage2_security_qa.sessions_table')
+def test_too_many_wrong_answers_burns_session(mock_sessions_table, mock_security_table):
+    mock_sessions_table.get_item.return_value = {'Item': active_session()}
+    mock_security_table.get_item.return_value = {'Item': security_record()}
+    # Fifth wrong try hits MAX_FAILED_ATTEMPTS -> session is deleted and the
+    # response falls back to the opaque "session gone" message.
+    mock_sessions_table.update_item.return_value = {'Attributes': {'failedAttempts': 5}}
+
+    result = lambda_handler(make_event({'sessionId': 's1', 'answer': 'wrong'}), None)
+    body = json.loads(result['body'])
+    assert result['statusCode'] == 401
+    assert body['message'] == 'Invalid or expired login session, please sign in again'
+    mock_sessions_table.delete_item.assert_called_once_with(Key={'sessionId': 's1'})
 
 
 @patch('stage2_security_qa.security_table')

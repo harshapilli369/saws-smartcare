@@ -62,9 +62,27 @@ def test_correct_answer_passes(mock_sessions_table, mock_security_table):
 def test_wrong_answer_fails(mock_sessions_table, mock_security_table):
     mock_sessions_table.get_item.return_value = {'Item': active_session()}
     mock_security_table.get_item.return_value = {'Item': security_record()}
+    mock_sessions_table.update_item.return_value = {'Attributes': {'failedAttempts': 1}}
 
     result = lambda_handler(make_event({'sessionId': 's1', 'cipherAnswer': 'WRONG'}), None)
+    body = json.loads(result['body'])
     assert result['statusCode'] == 401
+    assert body['message'] == 'Invalid cipher code'
+    mock_sessions_table.delete_item.assert_not_called()
+
+
+@patch('stage3_caesar_cipher.security_table')
+@patch('stage3_caesar_cipher.sessions_table')
+def test_too_many_wrong_answers_burns_session(mock_sessions_table, mock_security_table):
+    mock_sessions_table.get_item.return_value = {'Item': active_session()}
+    mock_security_table.get_item.return_value = {'Item': security_record()}
+    mock_sessions_table.update_item.return_value = {'Attributes': {'failedAttempts': 5}}
+
+    result = lambda_handler(make_event({'sessionId': 's1', 'cipherAnswer': 'WRONG'}), None)
+    body = json.loads(result['body'])
+    assert result['statusCode'] == 401
+    assert body['message'] == 'Invalid or expired login session, please sign in again'
+    mock_sessions_table.delete_item.assert_called_once_with(Key={'sessionId': 's1'})
 
 
 @patch('stage3_caesar_cipher.security_table')

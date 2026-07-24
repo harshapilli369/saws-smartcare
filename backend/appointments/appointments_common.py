@@ -1,5 +1,6 @@
 import json
 import os
+import re
 import uuid
 from datetime import datetime, timezone
 
@@ -13,6 +14,74 @@ appointment_logs_table = dynamodb.Table(os.environ.get('APPOINTMENT_LOGS_TABLE_N
 NOTIFICATIONS_QUEUE_URL = os.environ.get('NOTIFICATIONS_QUEUE_URL', '')
 
 COORDINATOR_GROUP = 'Coordinators'
+
+# Cap free-text fields so a request can't push oversized values into DynamoDB
+# or logs. Generous for legitimate input, small enough to blunt abuse.
+MAX_FIELD_LEN = 256
+MAX_TEXT_LEN = 2000
+TIME_RE = re.compile(r'^([01]\d|2[0-3]):[0-5]\d$')
+
+
+class ValidationError(Exception):
+    """Raised for any bad client input. Handlers catch this and return 400 so
+    malformed input is a clean rejection, never an unhandled 500/stack trace."""
+
+    def __init__(self, message):
+        self.message = message
+        super().__init__(message)
+
+
+def parse_json_body(event):
+    """Parse the API Gateway proxy body safely. A missing body is an empty
+    object; anything that isn't a JSON object is a 400, not a crash."""
+    raw = event.get('body')
+    if raw is None or raw == '':
+        return {}
+    try:
+        data = json.loads(raw)
+    except (ValueError, TypeError):
+        raise ValidationError('Request body is not valid JSON')
+    if not isinstance(data, dict):
+        raise ValidationError('Request body must be a JSON object')
+    return data
+
+
+def require(data, *fields):
+    missing = [f for f in fields if not str(data.get(f) or '').strip()]
+    if missing:
+        raise ValidationError(f'Missing required fields: {", ".join(missing)}')
+
+
+def validate_length(value, field, max_len=MAX_FIELD_LEN):
+    value = str(value or '')
+    if len(value) > max_len:
+        raise ValidationError(f'{field} exceeds the maximum length of {max_len} characters')
+    return value
+
+
+def validate_date(value, field='date'):
+    """Accept an ISO calendar date (YYYY-MM-DD) that is a real date."""
+    value = str(value or '').strip()
+    try:
+        datetime.strptime(value, '%Y-%m-%d')
+    except ValueError:
+        raise ValidationError(f'{field} must be a valid date in YYYY-MM-DD format')
+    return value
+
+
+def validate_time(value, field='time'):
+    """Accept a 24-hour HH:MM time."""
+    value = str(value or '').strip()
+    if not TIME_RE.match(value):
+        raise ValidationError(f'{field} must be a valid time in HH:MM (24-hour) format')
+    return value
+
+
+def validate_choice(value, field, allowed):
+    normalized = str(value or '').strip().upper()
+    if normalized not in allowed:
+        raise ValidationError(f'{field} must be one of: {", ".join(sorted(allowed))}')
+    return normalized
 
 
 def response(status_code, message, data=None):
@@ -46,6 +115,37 @@ def get_roles(event):
 
 def is_coordinator(event):
     return COORDINATOR_GROUP in get_roles(event)
+
+
+class AuthorizationError(Exception):
+    """Raised when the caller's token is missing (401) or lacks the required
+    role (403). Handlers catch this and map it straight to a response, so role
+    enforcement is server-side and identical across every protected route."""
+
+    def __init__(self, status, message):
+        self.status = status
+        self.message = message
+        super().__init__(message)
+
+
+def require_authenticated(event):
+    """Return the caller's username, or raise 401 if the verified token carried
+    no identity. The JWT authorizer has already checked the signature/expiry;
+    this guards against a route wired without it or a token missing `email`."""
+    username = get_username(event)
+    if not username:
+        raise AuthorizationError(401, 'Missing or invalid authorization')
+    return username
+
+
+def require_coordinator(event):
+    """Return the caller's username, or raise 403 if they are not a
+    Coordinator. This is the server-side role check -- the UI hiding a button
+    is never trusted."""
+    username = require_authenticated(event)
+    if not is_coordinator(event):
+        raise AuthorizationError(403, 'Coordinator role required')
+    return username
 
 
 def now_iso():
