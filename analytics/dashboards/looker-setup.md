@@ -56,29 +56,56 @@ Create a new Looker Studio report and add both BigQuery tables as data sources.
 - **Metric:** Record Count
 - Ranks the most-booked wellness services.
 
-### 2.4 KPI scorecards (nice-to-have)
+### 2.4 Login statistics + total registered patients (Sprint 3)
+- **Login-trend chart:** time-series on `login_events`, dimension `DATE(timestamp)`, metric
+  Record Count.
+- **Total registered patients scorecard:** `COUNT(DISTINCT username) WHERE role = 'Patient'`
+  on `login_events`.
+- Both were out of scope in Sprint 2 (login data lived only in AWS `saws-auth-logs`); the
+  cross-cloud mirror now carries login events into the `login_events` table, so these are in
+  scope. Until the live mirror is streaming, the `login_events` table is populated from the
+  seed data (§3).
+
+### 2.5 KPI scorecards (nice-to-have)
 - Total feedback (Record Count on `feedback`).
 - % positive (`sentimentLabel = POSITIVE` ÷ total).
 - Total appointments.
-- Total registered patients — from `users` if mirrored, otherwise seeded (see §4.3 of the build plan).
 
-> Login-trend chart is **out of scope for Sprint 2** — login stats live in AWS `saws-auth-logs`
-> and are not mirrored to GCP yet (Sprint 3).
+> The exact validated SQL for every chart above lives in
+> [`dashboard_queries.sql`](dashboard_queries.sql) — each query becomes a Looker Studio
+> "Custom Query" BigQuery data source.
 
 ---
 
 ## 3. Seeding data for the demo
 
-Run the seed script so the charts aren't empty:
+Two ways to populate the charts before the live pipeline is streaming, depending on whether
+you want data in Firestore, BigQuery, or both.
+
+**Firestore (feeds the live extension path):**
 ```bash
 export GOOGLE_APPLICATION_CREDENTIALS=/path/to/key.json
 export GCLOUD_PROJECT=<your-gcp-project-id>
-node analytics/dashboards/seed_data.js
+node analytics/dashboards/seed_data.js   # feedback, appointments, loginEvents
 ```
-The seed feedback docs already include the flat `sentimentScore`/`sentimentMagnitude`/`sentimentLabel`
-fields, so the charts render without the live pipeline. For real scores end to end, submit feedback
-through the AWS `/feedback` endpoint — the Comprehend Lambda (`backend/feedback/analyze_sentiment.py`)
-fills those fields in and the mirror copies them to Firestore.
+
+**BigQuery directly (fastest for building/testing the dashboard):**
+```bash
+PROJECT=<your-gcp-project-id>
+bq load --project_id=$PROJECT --source_format=CSV --skip_leading_rows=1 --autodetect --replace \
+  saws_analytics.feedback     analytics/dashboards/feedback_seed.csv
+bq load --project_id=$PROJECT --source_format=CSV --skip_leading_rows=1 --autodetect --replace \
+  saws_analytics.appointments analytics/dashboards/appointments_seed.csv
+bq load --project_id=$PROJECT --source_format=CSV --skip_leading_rows=1 --autodetect --replace \
+  saws_analytics.login_events analytics/dashboards/login_events_seed.csv
+```
+This creates the three tables Looker reads and loads the seed rows straight into them, no
+Firestore/extension round-trip needed. Swap in real data later by re-running against live
+tables. The seed feedback rows already include the flat
+`sentimentScore`/`sentimentMagnitude`/`sentimentLabel` fields, so charts render immediately. For
+real scores end to end, submit feedback through the AWS `/feedback` endpoint — the sentiment
+Lambda (`backend/feedback/analyze_sentiment.py`) fills those fields in and the mirror carries
+them across.
 
 ---
 
