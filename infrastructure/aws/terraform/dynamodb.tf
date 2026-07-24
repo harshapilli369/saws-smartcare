@@ -77,6 +77,11 @@ resource "aws_dynamodb_table" "feedback" {
   billing_mode = "PAY_PER_REQUEST"
   hash_key     = "feedbackId"
 
+  # Feeds analytics.tf's sentiment Lambda event source mapping, which reads
+  # this table's stream_arn to trigger on every new feedback row.
+  stream_enabled   = true
+  stream_view_type = "NEW_AND_OLD_IMAGES"
+
   attribute {
     name = "feedbackId"
     type = "S"
