@@ -4,7 +4,8 @@
 //
 // Shapes mirror what the AWS side replicates into Firestore:
 //   - feedback: the saws-feedback row (incl. the flat sentiment* fields the
-//     sentiment Lambda writes — see erd.md §2.4 and backend/feedback).
+//     sentiment Lambda writes via the Google NL API — see erd.md §2.4 and
+//     backend/feedback).
 //   - appointments: the lightweight mirror record the appointments module produces.
 //   - loginEvents: scoped in erd.md §3 (userId, timestamp, role), not yet
 //     produced by a live pipeline as of Sprint 3 -- seeded here so the
@@ -15,10 +16,10 @@
 // data is easy to tell apart from anything a real pipeline writes, and easy
 // to delete later.
 //
-// Usage:
-//   export GOOGLE_APPLICATION_CREDENTIALS=/path/to/key.json
-//   export GCLOUD_PROJECT=<your-gcp-project-id>
-//   node analytics/dashboards/seed_data.js
+// Usage (auth is Application Default Credentials — the shared project blocks
+// service-account key creation, so there is no key file to point at):
+//   gcloud auth application-default login
+//   GCLOUD_PROJECT=<your-gcp-project-id> node analytics/dashboards/seed_data.js
 
 const { Firestore } = require('@google-cloud/firestore');
 
@@ -64,8 +65,12 @@ async function seed() {
     batch.set(db.collection('feedback').doc(f.feedbackId), { ...f, createdAt: new Date() });
   }
   // Appointments are keyed by refCode to match the mirror's document id.
+  // syncedAt makes every write a real change: the Firestore->BigQuery stream
+  // extension emits no event for a byte-identical write, so without a value
+  // that changes each run, re-seeding would never re-stream appointments to
+  // BigQuery (feedback already avoids this via its createdAt timestamp).
   for (const a of appointments) {
-    batch.set(db.collection('appointments').doc(a.refCode), a);
+    batch.set(db.collection('appointments').doc(a.refCode), { ...a, syncedAt: new Date() });
   }
   // Auto-generated IDs are fine here -- loginEvents is queried by
   // username/timestamp, never looked up by document id.

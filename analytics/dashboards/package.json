@@ -1,16 +1,12 @@
 {
-  "name": "dashboards",
+  "name": "saws-analytics-dashboards",
   "version": "1.0.0",
-  "description": "",
-  "main": "seed_data.js",
+  "private": true,
+  "description": "Firestore seed data for the SAWS Looker Studio dashboard",
   "scripts": {
-    "test": "echo \"Error: no test specified\" && exit 1"
+    "seed": "node seed_data.js"
   },
-  "keywords": [],
-  "author": "",
-  "license": "ISC",
-  "type": "commonjs",
   "dependencies": {
-    "@google-cloud/firestore": "^8.7.0"
+    "@google-cloud/firestore": "^7.9.0"
   }
 }

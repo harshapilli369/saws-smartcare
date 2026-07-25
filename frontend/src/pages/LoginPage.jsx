@@ -51,11 +51,16 @@ export default function LoginPage() {
     setLoading(true);
     try {
       const data = await authAPI.loginStage3({ sessionId: session.sessionId, cipherAnswer: formData.cipherAnswer });
+      // Backend returns the raw Cognito group name (plural: "Patients" /
+      // "Coordinators"), but the API contract and every role check in this
+      // app (App.js, Navbar.jsx) use the singular form — normalize once here
+      // so nothing downstream has to know about the mismatch.
+      const role = (data.role || '').replace(/s$/, '');
       localStorage.setItem('idToken', data.idToken);
       localStorage.setItem('accessToken', data.accessToken);
       localStorage.setItem('refreshToken', data.refreshToken);
-      localStorage.setItem('role', data.role);
-      navigate(data.role === 'Coordinator' ? '/coordinator' : '/dashboard');
+      localStorage.setItem('role', role);
+      navigate(role === 'Coordinator' ? '/coordinator' : '/dashboard');
     } catch {
       setError('Invalid cipher code');
     } finally {
