@@ -145,6 +145,10 @@ Only essential appointment information is replicated, ensuring that AWS remains 
 
 This integration point is considered the most critical component of the system and will receive additional testing and validation in future sprints.
 
+See `docs/architecture/architecture-diagram.md` for the as-built diagram of this mirror (and the
+feedback mirror added in §9 below) against the actual Terraform/Lambda code, not just this prose
+description.
+
 # 5. Design Enhancements Identified for Future Iterations
 
 During architectural review sessions, several improvements were identified that require further refinement in Sprint 2.
@@ -307,6 +311,24 @@ clouds (AWS Lambda to Google); if it moves to AWS Comprehend instead — feasibl
 feedback data itself lives in AWS, and Comprehend is an equally valid option under the project
 requirements — this trade-off disappears entirely. That engine choice belongs to whoever
 implements sentiment analysis this sprint, not to this data-model decision.
+
+## Implementation Note (Sprint 2, cross-cloud mirror pipeline)
+
+This section originally assumed the feedback mirror would reuse "the same event-driven mirror
+pattern already built and validated for appointments" (§4) unchanged. In practice it needed one
+more hop: the appointments mirror can write to Firestore directly because AWS Workload Identity
+Federation lets its Lambda exchange AWS credentials for a short-lived GCP token, but there is no
+equivalent path in the other direction for a GCP Cloud Function to read DynamoDB directly.
+
+The feedback mirror therefore runs as **Lambda export → S3 (CSV) → GCP Cloud Function →
+Firestore**: `export_feedback_csv.py` (triggered by the same `saws-feedback` stream, once
+`analyze_sentiment.py`'s own `UpdateItem` adds `sentimentLabel`) writes the scored row to S3 as
+CSV and hands the GCP side a short-lived presigned URL instead of a standing credential; the
+`feedbackMirror` Cloud Function (`analytics/functions`) fetches that URL and upserts the row into
+Firestore's `feedback` collection. This preserves the same "no standing cross-cloud secret"
+property the WIF-based appointments mirror has, just via an S3 hand-off rather than a GCP-native
+identity exchange. See `docs/architecture/architecture-diagram.md` §2 for the sequence diagrams
+of both mirrors side by side.
 
 # Conclusion
 

@@ -3,3 +3,15 @@ environment = "dev"
 
 # Recipient of SNS notifications (must confirm the subscription email once)
 notification_email = "you@example.com"
+
+# Sentiment engine (analytics.tf) — Google Natural Language API key. Required
+# (no default); terraform apply prompts for it interactively if left unset.
+google_api_key = ""
+
+# Cross-cloud mirrors (appointments.tf, feedback_export.tf) — leave all blank
+# to deploy everything except an active GCP hand-off (see setup.md
+# "Integration Environment" for the apply order and where these come from).
+gcp_project_id                    = ""
+gcp_workload_identity_config      = ""
+gcp_feedback_mirror_url           = ""
+gcp_feedback_mirror_shared_secret = ""

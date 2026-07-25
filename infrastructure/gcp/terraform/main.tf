@@ -13,7 +13,12 @@ terraform {
     }
   }
   backend "gcs" {
-    bucket = "saws-terraform-state-gcp"
+    # Was "saws-terraform-state-gcp" -- that bucket doesn't exist. The real,
+    # already-in-use state (Firestore, chatbot/messaging Cloud Functions)
+    # lives in serverless-project-501905-tfstate; pointing here so
+    # `terraform init` reaches the actual deployed resources instead of
+    # starting a second, empty state.
+    bucket = "serverless-project-501905-tfstate"
     prefix = "gcp/terraform.tfstate"
   }
 }
@@ -40,6 +45,42 @@ resource "google_firestore_database" "saws" {
   name        = "(default)"
   location_id = var.gcp_region
   type        = "FIRESTORE_NATIVE"
+}
+
+# Public read on communicationLogs (Sprint 2 course scope, same public-access
+# pattern used for the chatbot webhook invoker and the frontend Cloud Run IAM
+# member below) — the coordinator dashboard reads via the plain Firestore REST
+# API + an API key, not an authenticated Firebase session, so rules scoped to
+# a specific patient/coordinator wouldn't work against the code as written.
+# Everything else stays default-denied.
+resource "google_firebaserules_ruleset" "firestore" {
+  project = var.gcp_project_id
+
+  source {
+    files {
+      name    = "firestore.rules"
+      content = <<-EOT
+        rules_version = '2';
+        service cloud.firestore {
+          match /databases/{database}/documents {
+            match /communicationLogs/{docId} {
+              allow read: if true;
+              allow write: if false;
+            }
+            match /{document=**} {
+              allow read, write: if false;
+            }
+          }
+        }
+      EOT
+    }
+  }
+}
+
+resource "google_firebaserules_release" "firestore" {
+  project      = var.gcp_project_id
+  name         = "cloud.firestore"
+  ruleset_name = "projects/${var.gcp_project_id}/rulesets/${google_firebaserules_ruleset.firestore.name}"
 }
 
 # ── IAM: default compute SA needs these for Cloud Functions Gen2 + Firestore ──
