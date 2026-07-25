@@ -29,6 +29,18 @@ variable "environment" {
   default = "dev"
 }
 
+# Exact browser origins allowed to call the SAWS APIs (CORS allow-list). No
+# wildcard -- only the deployed frontend and local dev. Shared by both the auth
+# API (auth.tf) and the appointments API (appointments.tf) so they can't drift.
+variable "frontend_origins" {
+  description = "Browser origins permitted by CORS on both APIs."
+  type        = list(string)
+  default = [
+    "http://localhost:3000",
+    "https://saws-frontend-dev-hhuecvmxwq-uc.a.run.app",
+  ]
+}
+
 # ── Cognito ───────────────────────────────────────────────────────────────────
 resource "aws_cognito_user_pool" "saws" {
   name = "saws-user-pool-${var.environment}"
@@ -47,8 +59,13 @@ resource "aws_cognito_user_pool_client" "web" {
   name         = "saws-web-client"
   user_pool_id = aws_cognito_user_pool.saws.id
 
+  # ADMIN_USER_PASSWORD_AUTH lets the stage-1 Lambda verify credentials
+  # server-side (admin_initiate_auth) using its IAM role. The client-facing
+  # USER_PASSWORD_AUTH flow is intentionally NOT enabled, so a caller cannot
+  # authenticate directly against Cognito and obtain a token that bypasses MFA
+  # stages 2 & 3 -- every token must come through the full 3-stage API flow.
   explicit_auth_flows = [
-    "ALLOW_USER_PASSWORD_AUTH",
+    "ALLOW_ADMIN_USER_PASSWORD_AUTH",
     "ALLOW_REFRESH_TOKEN_AUTH",
   ]
 }

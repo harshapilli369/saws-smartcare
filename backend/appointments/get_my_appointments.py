@@ -1,10 +1,16 @@
-from appointments_common import appointments_table, get_username, response
+from appointments_common import (
+    AuthorizationError,
+    appointments_table,
+    require_authenticated,
+    response,
+)
 
 
 def lambda_handler(event, context):
-    username = get_username(event)
-    if not username:
-        return response(401, 'Missing or invalid authorization')
+    try:
+        username = require_authenticated(event)
+    except AuthorizationError as exc:
+        return response(exc.status, exc.message)
 
     result = appointments_table.query(
         IndexName='patientUsername-index',

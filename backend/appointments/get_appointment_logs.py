@@ -1,9 +1,17 @@
-from appointments_common import appointment_logs_table, get_path_param, is_coordinator, response
+from appointments_common import (
+    AuthorizationError,
+    appointment_logs_table,
+    get_path_param,
+    require_coordinator,
+    response,
+)
 
 
 def lambda_handler(event, context):
-    if not is_coordinator(event):
-        return response(403, 'Coordinator role required')
+    try:
+        require_coordinator(event)
+    except AuthorizationError as exc:
+        return response(exc.status, exc.message)
 
     appointment_id = get_path_param(event, 'appointmentId')
     result = appointment_logs_table.query(

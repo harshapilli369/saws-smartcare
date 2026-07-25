@@ -140,7 +140,7 @@ resource "aws_apigatewayv2_api" "appointments" {
   protocol_type = "HTTP"
 
   cors_configuration {
-    allow_origins = ["*"]
+    allow_origins = var.frontend_origins
     allow_methods = ["GET", "POST", "PATCH", "OPTIONS"]
     allow_headers = ["content-type", "authorization"]
   }

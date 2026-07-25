@@ -1,21 +1,22 @@
 from appointments_common import (
+    AuthorizationError,
     appointments_table,
     enqueue_notification,
     get_appointment_or_none,
     get_path_param,
-    get_username,
-    is_coordinator,
     now_iso,
+    require_coordinator,
     response,
     write_log,
 )
 
 
 def lambda_handler(event, context):
-    if not is_coordinator(event):
-        return response(403, 'Coordinator role required')
+    try:
+        coordinator_username = require_coordinator(event)
+    except AuthorizationError as exc:
+        return response(exc.status, exc.message)
 
-    coordinator_username = get_username(event)
     appointment_id = get_path_param(event, 'appointmentId')
     appointment = get_appointment_or_none(appointment_id)
 
