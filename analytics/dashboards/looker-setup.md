@@ -129,13 +129,15 @@ Create a new Looker Studio report and add both `_dashboard` views (§1.2) as Big
   seed data (§3).
 
 ### 2.5 KPI scorecards (nice-to-have)
-- Total feedback (Record Count on `feedback`).
+- Total feedback (Record Count on `feedback_dashboard`).
 - % positive (`sentimentLabel = POSITIVE` ÷ total).
-- Total appointments.
+- Total appointments (Record Count on `appointments_dashboard`).
 
-> The exact validated SQL for every chart above lives in
-> [`dashboard_queries.sql`](dashboard_queries.sql) — each query becomes a Looker Studio
-> "Custom Query" BigQuery data source.
+> Validated SQL for the §2.4 login/patients charts lives in
+> [`dashboard_queries.sql`](dashboard_queries.sql) — each becomes a Looker Studio
+> "Custom Query" BigQuery data source, added to the existing report (top of this file). The
+> feedback/appointments charts in §2.1–2.3 already exist there, built directly on the
+> `_dashboard` views rather than a custom query.
 
 ---
 
