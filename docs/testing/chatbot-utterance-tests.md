@@ -4,6 +4,50 @@ Covers the Dialogflow ES agent (`chatbot/dialogflow/`) and its fulfillment
 webhook (`chatbot/functions/index.js`) for the 5 required intents:
 `Navigation`, `FAQ`, `AppointmentLookup`, `WellnessInquiry`, `SubmitConcern`.
 
+> **Sprint 3 update:** the Sprint 2 note below ("nothing outstanding") only
+> covered the fulfillment logic and a manually seeded stub appointment
+> (`APT-DEMO-1`). Sprint 3's task was to connect this module to the real
+> AWS → Firestore appointment mirror, broaden FAQ/WellnessInquiry coverage,
+> and prove the concern → coordinator path end to end. What changed in code
+> this sprint:
+>
+> 1. **`AppointmentLookup` field-mismatch fix.** The mirror
+>    (`backend/appointments/mirror_to_firestore.py`) writes `refCode`,
+>    `date`, `service` (the raw DynamoDB `serviceId`), and `status` — it
+>    never writes `time`, and `service` isn't a display name. The old
+>    fulfillment code assumed both, so a real booking would have rendered
+>    `"... on 2026-07-15 at undefined"` with a raw ID instead of a service
+>    name. `lookupAppointment` now omits the time clause when `time` is
+>    absent, and a new `resolveServiceName` helper tries to resolve the raw
+>    value against this module's own Firestore `services` collection (by a
+>    `serviceId` field, then by doc ID) before falling back to showing the
+>    raw value as-is with a console warning — see the code comment in
+>    `index.js` for why a full fix needs a services-catalog mirror that
+>    doesn't exist yet (tracked as a follow-up, not something this module
+>    can complete alone). Covered by 2 new Jest cases below.
+> 2. **`mlMinConfidence` raised from 0.3 to 0.5** (`chatbot/dialogflow/agent.json`).
+>    This is the actual root cause of the "gibberish matched `FAQ`" bug
+>    recorded in the Sprint 2 live-NLU section below — at 0.3, Dialogflow
+>    picks the nearest intent almost regardless of how weak the match is
+>    instead of deferring to `Default Fallback Intent`. Needs live
+>    re-verification after the next `agent:import` (see "Outstanding" below).
+> 3. **Broadened FAQ and WellnessInquiry training data.** FAQ went from 6 to
+>    17 training phrases (the `booking` and `cancellation` topics previously
+>    had *zero* entity-tagged phrases at all — only generic untagged ones).
+>    WellnessInquiry went from 6 to 15. Both entity files
+>    (`faq-topic_entries_en.json`, `service-type_entries_en.json`) gained
+>    more synonyms per value. No new topic/service values were added — only
+>    values with real backing data in `seed_dialogflow_data.js` and the
+>    fulfillment logic are covered.
+>
+> **Outstanding (needs live GCP access this sandbox doesn't have — see
+> "Sprint 3 live verification steps" at the bottom of this doc):** re-import
+> the agent and re-run live NLU verification, seed coordinators and verify
+> `SubmitConcern` reaches `status: OPEN` with a real `coordinatorId` (last
+> recorded run only proved the `UNASSIGNED` no-coordinator path), and the
+> real-booking `AppointmentLookup` test (depends on Member 2's mirror Lambda
+> and Member 3's booking → stream trigger being deployed).
+
 ## Two things "utterance testing" covers here
 
 1. **NLU matching** — does Dialogflow's trained model route a raw utterance
@@ -174,6 +218,11 @@ not:**
    training phrases per intent, the classifier doesn't reliably fall back on
    nonsense input — a real (minor) limitation, not a bug. More training
    phrases per intent would tighten this if it matters for the demo.
+   **Sprint 3:** addressed two ways — `mlMinConfidence` raised 0.3 → 0.5
+   (`agent.json`) so weak matches defer to `Default Fallback Intent` instead
+   of being accepted, and FAQ/WellnessInquiry training phrases roughly
+   tripled (6→17 and 6→15). Needs a fresh `agent:import` + re-run of this
+   gibberish test to confirm live (see "Sprint 3 live verification steps").
 
 **One deploy-order gotcha worth knowing if you re-run the import**:
 `agent:import` resets the fulfillment webhook URL from whatever's in
@@ -184,9 +233,51 @@ after any import to be safe (`import-agent.ps1` prints this reminder).
 
 ## Sprint report status
 
-Nothing outstanding. Screenshots are captured (embedded above, also in
+**Sprint 2:** nothing outstanding on fulfillment logic + stub-data live
+verification. Screenshots captured (embedded above, also in
 `docs/testing/screenshots/chatbot/`) and match the API-verified results
 exactly.
+
+**Sprint 3:** code changes complete and unit-tested (18/18 Jest tests, see
+the update note at the top). Three pieces still need live GCP re-verification
+that this dev sandbox can't run — see the next section for exact commands.
+
+## Sprint 3 live verification steps (run these, then update this doc with results)
+
+Needs `gcloud` authenticated against the team's GCP project — check with
+Member 2 (owns environment convergence this sprint) which project to target.
+
+**1. Re-import the agent and re-check gibberish handling**
+```powershell
+cd chatbot/dialogflow
+./import-agent.ps1 -ProjectId <project-id>
+cd ../../infrastructure/gcp/terraform
+terraform apply -target=google_dialogflow_fulfillment.saws
+```
+Then repeat the `detectIntent` gibberish call from the table above
+("asdkfjhaslkdfjh qwerty banana") and confirm it now lands on
+`Default Fallback Intent` instead of `FAQ`. Also spot-check a couple of the
+new FAQ/WellnessInquiry phrasings (e.g. "What's your cancellation policy?",
+"Can I book a yoga class?") to confirm they still match the right intent
+with the broadened training data.
+
+**2. Seed coordinators and verify the concern path reaches `OPEN`, not just `UNASSIGNED`**
+```sh
+cd messaging/functions && npm install
+node seed_coordinators.js
+```
+Then submit a concern through the chatbot (`SubmitConcern` intent, or
+directly against `publishConcern`) and check the resulting
+`communicationLogs` Firestore doc: expect `status: OPEN` and a real
+`coordinatorId`, not `UNASSIGNED`. The only prior evidence (2026-07-09) was
+the `UNASSIGNED` path, because no coordinators existed yet at that point.
+
+**3. Real-booking `AppointmentLookup` test (blocked on Member 2 + Member 3)**
+Once the mirror Lambda is deployed and booking is wired to trigger the
+DynamoDB stream: book a real appointment via the API, confirm it appears in
+Firestore `appointments` via the mirror, then query it through the chatbot
+and confirm the response is correct (this is what the two new Jest cases
+above simulate — this step proves it against real infrastructure).
 
 ## Running the automated suite
 

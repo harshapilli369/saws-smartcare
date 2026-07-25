@@ -60,7 +60,41 @@ async function lookupAppointment(referenceCode) {
   const snap = await db.collection('appointments').doc(referenceCode).get();
   if (!snap.exists) return `No appointment found for reference code ${referenceCode}.`;
   const appt = snap.data();
-  return `Appointment ${referenceCode}: ${appt.service} on ${appt.date} at ${appt.time}. Status: ${appt.status}.`;
+  const service = await resolveServiceName(appt.service);
+  const timePart = appt.time ? ` at ${appt.time}` : '';
+  return `Appointment ${referenceCode}: ${service} on ${appt.date}${timePart}. Status: ${appt.status}.`;
+}
+
+// The AWS -> Firestore appointment mirror (backend/appointments/mirror_to_firestore.py)
+// writes the raw DynamoDB `serviceId` into the `service` field, not a display
+// name -- the mirror only touches the appointments table, it has no
+// visibility into the services catalog. This module's own Firestore
+// `services` collection (seeded by seed_dialogflow_data.js) is keyed by
+// auto-generated doc IDs with `name`/`type` fields, so it can't be joined on
+// serviceId today either. Try both plausible shapes (a `serviceId` field, or
+// the value used directly as the doc ID) so this starts resolving real names
+// the moment either side adds that linkage, without needing a redeploy here.
+// Until then, fall back to a labeled raw value instead of pretending it's a
+// name -- and log it, since a raw ID showing up here is a real signal the
+// services catalog needs its own cross-cloud mirror (tracked separately,
+// this isn't a fix this module can complete alone).
+async function resolveServiceName(serviceValue) {
+  if (!serviceValue) return 'an unspecified service';
+
+  const byField = await db.collection('services').where('serviceId', '==', serviceValue).limit(1).get();
+  if (!byField.empty) return byField.docs[0].data().name;
+
+  const byDocId = await db.collection('services').doc(serviceValue).get();
+  if (byDocId.exists) return byDocId.data().name;
+
+  // No catalog match -- most likely this Firestore `appointments` doc
+  // already stores a display name (e.g. the seeded stub, or a future mirror
+  // update), so returning it unchanged keeps that case looking normal.
+  // If it's actually a raw AWS serviceId, this log line is what surfaces
+  // the mismatch (the user sees the raw value either way -- there is no
+  // safe way to guess a name from an opaque ID).
+  console.warn(`resolveServiceName: no Firestore services doc matches "${serviceValue}" by serviceId or doc ID -- returning it as-is`);
+  return serviceValue;
 }
 
 async function getWellnessInfo(serviceType) {

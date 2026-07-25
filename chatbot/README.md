@@ -214,6 +214,13 @@ custom chat UI is needed later.
   `publishConcern` Cloud Function (`PUBLISH_CONCERN_URL` env var).
 - **Appointments (Member 3):** `AppointmentLookup` reads Firestore
   `appointments`, populated by the AWS→Firestore mirror. Field names agreed:
-  `refCode`, `date`, `service`, `status`.
+  `refCode`, `date`, `service`, `status`. **Sprint 3 note:** the mirror
+  doesn't write a `time` field, and `service` is the raw AWS `serviceId`, not
+  a display name — `lookupAppointment` (`chatbot/functions/index.js`) now
+  handles both gracefully (omits time if absent, resolves the service name
+  against this module's own `services` collection where possible, falls back
+  to the raw value otherwise). See the Sprint 3 update note in
+  [docs/testing/chatbot-utterance-tests.md](../docs/testing/chatbot-utterance-tests.md)
+  for the full reasoning and what's still outstanding.
 - **Frontend (Member 6):** embeds the Dialogflow Messenger widget (see above).
 - **Firestore** collections `services` and `faq` are owned by this module.
