@@ -102,6 +102,39 @@ resource "google_cloudfunctions2_function" "publish_concern" {
   ]
 }
 
+# ── Reply endpoint: appends to the concern's message thread ──────────────────
+# Used by both sides of the conversation (coordinator dashboard and patient
+# view). Pub/Sub only routes the opening concern; replies go straight to the
+# Firestore document, so no second topic is needed.
+resource "google_cloudfunctions2_function" "post_reply" {
+  name     = "saws-post-reply-${var.environment}"
+  location = var.gcp_region
+
+  build_config {
+    runtime     = "nodejs20"
+    entry_point = "postReply"
+    source {
+      storage_source {
+        bucket = google_storage_bucket.functions.name
+        object = google_storage_bucket_object.messaging_source.name
+      }
+    }
+  }
+
+  service_config {
+    max_instance_count = 10
+    available_memory   = "256M"
+    timeout_seconds    = 30
+  }
+
+  # Needs both roles granted in main.tf on the default compute SA (build +
+  # Firestore access) to exist before this can build/run successfully.
+  depends_on = [
+    google_project_iam_member.default_compute_cloudbuild_builder,
+    google_project_iam_member.default_compute_datastore_user,
+  ]
+}
+
 # Gen-2 functions are Cloud Run services under the hood, so invocation is
 # gated by roles/run.invoker. Public for Sprint 2 (course scope); Sprint 3
 # can switch the push subscription to OIDC auth.
@@ -119,9 +152,20 @@ resource "google_cloud_run_service_iam_member" "publish_concern_invoker" {
   member   = "allUsers"
 }
 
+resource "google_cloud_run_service_iam_member" "post_reply_invoker" {
+  location = var.gcp_region
+  service  = google_cloudfunctions2_function.post_reply.name
+  role     = "roles/run.invoker"
+  member   = "allUsers"
+}
+
 # ── Outputs ───────────────────────────────────────────────────────────────────
 output "publish_concern_url" {
   value = google_cloudfunctions2_function.publish_concern.service_config[0].uri
+}
+
+output "post_reply_url" {
+  value = google_cloudfunctions2_function.post_reply.service_config[0].uri
 }
 
 output "concerns_topic" {
