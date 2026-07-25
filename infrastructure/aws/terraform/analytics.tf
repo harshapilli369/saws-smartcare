@@ -43,13 +43,9 @@ variable "google_api_key" {
 }
 
 # Event-driven trigger: the feedback table's DynamoDB Stream invokes the Lambda
-# whenever a feedback row is created.
-#
-# REQUIRES streams enabled on the table — a one-line change to the feedback
-# resource in dynamodb.tf, owned by the database module (Dhruti):
-#     stream_enabled   = true
-#     stream_view_type = "NEW_AND_OLD_IMAGES"
-# Flagged in chat rather than edited here, per our own-file convention.
+# whenever a feedback row is created. Streams enabled on the table in
+# dynamodb.tf (was flagged here, applied when the export Lambda in
+# feedback_export.tf needed the same stream).
 resource "aws_lambda_event_source_mapping" "feedback_sentiment" {
   event_source_arn  = aws_dynamodb_table.feedback.stream_arn
   function_name     = aws_lambda_function.analyze_sentiment.arn
