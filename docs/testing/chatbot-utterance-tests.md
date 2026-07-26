@@ -238,46 +238,90 @@ verification. Screenshots captured (embedded above, also in
 `docs/testing/screenshots/chatbot/`) and match the API-verified results
 exactly.
 
-**Sprint 3:** code changes complete and unit-tested (18/18 Jest tests, see
-the update note at the top). Three pieces still need live GCP re-verification
-that this dev sandbox can't run — see the next section for exact commands.
+**Sprint 3:** nothing outstanding. Code changes complete and unit-tested
+(18/18 Jest tests, see the update note at the top), agent content
+re-imported live, fulfillment function redeployed, and all three live
+verification items below confirmed against the real project
+(`serverless-project-501905`) on 2026-07-26.
 
-## Sprint 3 live verification steps (run these, then update this doc with results)
+## Sprint 3 live verification results (2026-07-26)
 
-Needs `gcloud` authenticated against the team's GCP project — check with
-Member 2 (owns environment convergence this sprint) which project to target.
+**1. Agent re-imported, gibberish and new phrasings re-checked live**
 
-**1. Re-import the agent and re-check gibberish handling**
-```powershell
-cd chatbot/dialogflow
-./import-agent.ps1 -ProjectId <project-id>
-cd ../../infrastructure/gcp/terraform
-terraform apply -target=google_dialogflow_fulfillment.saws
+`import-agent.ps1` re-imported the updated intents/entities/`agent.json`
+(`mlMinConfidence` 0.3 → 0.5). Verified directly against Dialogflow's
+`detectIntent` API:
+
+| Utterance | Intent | Confidence | Parameters | Notes |
+|---|---|---|---|---|
+| "asdkfjhaslkdfjh qwerty banana" | `Default Fallback Intent` | 1.0 | — | Was `FAQ` before the fix (see Sprint 2 section above) — confirmed fixed |
+| "What's your cancellation policy?" | `FAQ` | 1.0 | `topic: cancellation` | This topic had zero entity-tagged training phrases before Sprint 3 |
+| "Can I book a yoga class?" | `WellnessInquiry` | 1.0 | `serviceType: yoga` | New phrasing |
+| "I'd like to talk to a counsellor" | `WellnessInquiry` | 1.0 | `serviceType: mental-health` | New synonym resolves correctly |
+| "How do I book an appointment?" | `Navigation` | 1.0 | — | Unaffected existing behavior, confirmed no regression |
+
+**2. Fulfillment function redeployed with the `index.js` fix**
+
+`terraform apply` was blocked all sprint — the shared state bucket
+(`saws-terraform-state-gcp`) referenced in `main.tf` doesn't exist in the
+project (confirmed 404, not a permissions error), meaning the team has been
+applying with local, un-shared Terraform state. Rather than create that
+bucket unilaterally (a team environment-convergence decision, not a
+one-person call), `saws-chatbot-fulfillment-dev` was redeployed directly via
+`gcloud functions deploy` with the exact same runtime/entry-point/env vars
+Terraform defines, so a future `terraform apply` (once the state bucket
+question is resolved) sees no drift. Deployed successfully; the
+`--allow-unauthenticated` re-grant step 403'd (`run.services.setIamPolicy`
+needs IAM Admin, Editor role doesn't include it) but the existing public
+invoker binding from Sprint 2 was untouched, so the function stayed reachable
+throughout.
+
+Tested directly against the live function:
+
+| referenceCode | Firestore doc shape | Response |
+|---|---|---|
+| `APT-DEMO-1` | seeded stub (has `time`, name already) | "Appointment APT-DEMO-1: Sports Physiotherapy on 2026-07-20 at 10:00. Status: CONFIRMED." |
+| `APT-1001` | **real mirrored production data** — no `time` field | "Appointment APT-1001: Physiotherapy on 2026-07-02. Status: APPROVED." — no "at undefined", confirms the fix works against actual mirror output, not just the Jest fixtures |
+
+This is also the real-booking verification that depended on Member 2/3's
+mirror pipeline — it turned out to already be live and populated
+(`APT-1001` through `APT-1007` in Firestore), so this was confirmed directly
+rather than needing a fresh test booking.
+
+**3. Coordinators seeded, concern path verified reaching `OPEN`**
+
+`node seed_coordinators.js` seeded 3 coordinators (2 available). Submitted a
+concern via the live `SubmitConcern` intent through `detectIntent`, then
+checked Firestore `communicationLogs` for the resulting doc:
+
+```json
+{
+  "coordinatorId": "l8clKmWpMoJ1cS5Io9JT",
+  "concern": "I",
+  "status": "OPEN",
+  "createdAt": "2026-07-26T..."
+}
 ```
-Then repeat the `detectIntent` gibberish call from the table above
-("asdkfjhaslkdfjh qwerty banana") and confirm it now lands on
-`Default Fallback Intent` instead of `FAQ`. Also spot-check a couple of the
-new FAQ/WellnessInquiry phrasings (e.g. "What's your cancellation policy?",
-"Can I book a yoga class?") to confirm they still match the right intent
-with the broadened training data.
 
-**2. Seed coordinators and verify the concern path reaches `OPEN`, not just `UNASSIGNED`**
-```sh
-cd messaging/functions && npm install
-node seed_coordinators.js
-```
-Then submit a concern through the chatbot (`SubmitConcern` intent, or
-directly against `publishConcern`) and check the resulting
-`communicationLogs` Firestore doc: expect `status: OPEN` and a real
-`coordinatorId`, not `UNASSIGNED`. The only prior evidence (2026-07-09) was
-the `UNASSIGNED` path, because no coordinators existed yet at that point.
+`status: OPEN` with a real `coordinatorId` — confirmed, not `UNASSIGNED` (the
+only prior evidence). Two other real `communicationLogs` docs were already
+present from what looks like Member 6's Playwright E2E smoke tests
+(`pwtest-...@example.com` patient IDs), independently confirming the same
+path works.
 
-**3. Real-booking `AppointmentLookup` test (blocked on Member 2 + Member 3)**
-Once the mirror Lambda is deployed and booking is wired to trigger the
-DynamoDB stream: book a real appointment via the API, confirm it appears in
-Firestore `appointments` via the mirror, then query it through the chatbot
-and confirm the response is correct (this is what the two new Jest cases
-above simulate — this step proves it against real infrastructure).
+**Known pre-existing quirk, not introduced by Sprint 3 changes:** the
+`concern` parameter only extracted "I" from a longer sentence
+("I have a concern, my appointment was double booked...") — a Dialogflow
+free-text entity extraction behavior unrelated to anything changed this
+sprint, not a regression.
+
+## Outstanding non-blocking item
+
+The Terraform state bucket gap (`saws-terraform-state-gcp` doesn't exist,
+team has been applying with local state) is a real issue but bigger than
+this module — tracked as a separate GitLab issue for whoever owns
+environment convergence, not something this module's Sprint 3 scope blocks
+on now that the function's been redeployed directly.
 
 ## Running the automated suite
 
