@@ -260,6 +260,20 @@ verification items below confirmed against the real project
 | "I'd like to talk to a counsellor" | `WellnessInquiry` | 1.0 | `serviceType: mental-health` | New synonym resolves correctly |
 | "How do I book an appointment?" | `Navigation` | 1.0 | — | Unaffected existing behavior, confirmed no regression |
 
+Console screenshots, "Try it now" panel, `serverless-project-501905`:
+
+**Gibberish → `Default Fallback Intent`** (was `FAQ` before the `mlMinConfidence` fix):
+
+![Gibberish falls back correctly](screenshots/chatbot/sprint3-gibberish-fallback.png)
+
+**"What's your cancellation policy?" → `FAQ`, `topic: cancellation`** (this topic had zero tagged training phrases before Sprint 3):
+
+![FAQ cancellation topic](screenshots/chatbot/sprint3-faq-cancellation.png)
+
+**"I'd like to talk to a counsellor" → `WellnessInquiry`, `serviceType: mental-health`** (new synonym):
+
+![WellnessInquiry counsellor synonym](screenshots/chatbot/sprint3-wellness-counsellor.png)
+
 **2. Fulfillment function redeployed with the `index.js` fix**
 
 `terraform apply` was blocked all sprint — the shared state bucket
@@ -283,6 +297,8 @@ Tested directly against the live function:
 | `APT-DEMO-1` | seeded stub (has `time`, name already) | "Appointment APT-DEMO-1: Sports Physiotherapy on 2026-07-20 at 10:00. Status: CONFIRMED." |
 | `APT-1001` | **real mirrored production data** — no `time` field | "Appointment APT-1001: Physiotherapy on 2026-07-02. Status: APPROVED." — no "at undefined", confirms the fix works against actual mirror output, not just the Jest fixtures |
 
+![AppointmentLookup against real mirrored data](screenshots/chatbot/sprint3-appointment-lookup-real-data.png)
+
 This is also the real-booking verification that depended on Member 2/3's
 mirror pipeline — it turned out to already be live and populated
 (`APT-1001` through `APT-1007` in Firestore), so this was confirmed directly
@@ -292,20 +308,29 @@ rather than needing a fresh test booking.
 
 `node seed_coordinators.js` seeded 3 coordinators (2 available). Submitted a
 concern via the live `SubmitConcern` intent through `detectIntent`, then
-checked Firestore `communicationLogs` for the resulting doc:
+checked Firestore `communicationLogs` for the resulting doc — confirmed
+twice, once via a scripted `detectIntent` call and once through the console
+"Try it now" panel:
+
+![SubmitConcern accepted](screenshots/chatbot/sprint3-submit-concern.png)
+
+Resulting Firestore document (`communicationLogs/YmPc6Gtg17FYRhGWGkCm`):
 
 ```json
 {
-  "coordinatorId": "l8clKmWpMoJ1cS5Io9JT",
-  "concern": "I",
+  "concern": "my last appointment",
+  "coordinatorId": "xgKXTK7PzPDVWCzYsoLO",
   "status": "OPEN",
-  "createdAt": "2026-07-26T..."
+  "createdAt": "July 26, 2026 at 3:12:55 PM UTC-3"
 }
 ```
 
+![communicationLogs doc showing status OPEN with a real coordinatorId](screenshots/chatbot/sprint3-communication-logs-open.png)
+
 `status: OPEN` with a real `coordinatorId` — confirmed, not `UNASSIGNED` (the
-only prior evidence). Two other real `communicationLogs` docs were already
-present from what looks like Member 6's Playwright E2E smoke tests
+only prior evidence). Several other real `communicationLogs` docs were
+already present in the collection from earlier scripted verification and
+from what looks like Member 6's Playwright E2E smoke tests
 (`pwtest-...@example.com` patient IDs), independently confirming the same
 path works.
 
