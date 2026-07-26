@@ -18,6 +18,29 @@
 > screenshots (`docs/testing/screenshots/chatbot/`) matching the API-verified
 > results exactly. Nothing outstanding on this module.
 
+> **Sprint 3 update (2026-07-26):** connected `AppointmentLookup` to real
+> mirrored appointment data instead of the seeded stub — found and fixed a
+> real field-mismatch bug (the AWS→Firestore mirror never writes a `time`
+> field, and `service` isn't guaranteed to be a display name), broadened FAQ
+> (6→17 phrases) and WellnessInquiry (6→15 phrases) training data, and fixed
+> the actual root cause of the "gibberish matches FAQ" limitation noted above
+> (`mlMinConfidence` was 0.3, raised to 0.5). All of it live-verified against
+> `serverless-project-501905`, not just unit-tested: gibberish now correctly
+> falls back, new phrasings match with confidence 1.0, `AppointmentLookup`
+> was confirmed against real production data (`APT-1001`, no `time` field —
+> exactly the case the fix targets), and the concern→coordinator path was
+> confirmed reaching `status: OPEN` with a real `coordinatorId` (prior
+> evidence only showed the `UNASSIGNED` no-coordinator case). Also worth
+> noting as a Sprint 3 challenge: the team's shared Terraform state bucket
+> (`saws-terraform-state-gcp`) doesn't exist, so deployment for this module
+> went through `gcloud functions deploy` directly rather than `terraform
+> apply` — a broader environment-convergence gap, tracked separately, not
+> specific to this module. Full evidence, screenshots, and logs (including
+> the deploy mistake the logs caught and the services-catalog gap the logs
+> surfaced) in
+> [docs/testing/chatbot-utterance-tests.md](../testing/chatbot-utterance-tests.md).
+> Nothing outstanding on this module for Sprint 3.
+
 ---
 
 ## 1. What we need to build

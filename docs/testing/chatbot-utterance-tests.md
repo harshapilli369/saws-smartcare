@@ -290,6 +290,48 @@ needs IAM Admin, Editor role doesn't include it) but the existing public
 invoker binding from Sprint 2 was untouched, so the function stayed reachable
 throughout.
 
+**Real deploy mistake caught by the logs, not silently swallowed**: the
+first deploy attempt ran from the wrong working directory (`messaging/functions`
+instead of `chatbot/functions`), pushing the wrong module's code —
+`gcloud functions logs read` shows exactly this, and it's honest evidence
+worth keeping rather than editing out:
+
+```
+E  saws-chatbot-fulfillment-dev  2026-07-26 17:26:21.239  Default STARTUP TCP probe failed 1 time
+   consecutively for container "worker" on port 8080. The instance was not started.
+   Connection failed with status CANCELLED.
+WARNING  saws-chatbot-fulfillment-dev  2026-07-26 17:26:21.137  Container called exit(1).
+         saws-chatbot-fulfillment-dev  2026-07-26 17:26:20.718  Function 'fulfillment' is not defined
+         in the provided module.
+```
+
+Redeployed from the correct directory immediately after; the next entries
+confirm the fix:
+
+```
+I  saws-chatbot-fulfillment-dev  2026-07-26 17:30:03.794  Starting new instance. Reason:
+   DEPLOYMENT_ROLLOUT - Instance started due to traffic shifting between revisions...
+I  saws-chatbot-fulfillment-dev  2026-07-26 17:30:08.479  Default STARTUP TCP probe succeeded
+   after 1 attempt for container "worker" on port 8080.
+```
+
+**The logs also caught something the earlier "service already comes through
+resolved" claim glossed over**: `resolveServiceName`'s fallback warning fires
+on *every* live `AppointmentLookup` call, including ones where the output is
+already correct:
+
+```
+resolveServiceName: no Firestore services doc matches "Physiotherapy" by serviceId or doc ID -- returning it as-is
+resolveServiceName: no Firestore services doc matches "Sports Physiotherapy" by serviceId or doc ID -- returning it as-is
+```
+
+This confirms the services-catalog cross-cloud mirror gap flagged in
+`index.js`'s comments is real and currently active in production, not
+theoretical — the output is correct today only because the mirror happens to
+already write display names rather than raw IDs, not because there's an
+actual `serviceId` → name linkage. Worth a follow-up issue so this isn't
+silently relying on that coincidence.
+
 Tested directly against the live function:
 
 | referenceCode | Firestore doc shape | Response |
