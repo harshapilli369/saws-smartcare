@@ -64,3 +64,6 @@ local_backend_override.tf
 # Terraform saved plan files (contain variable values)
 *.tfplan
 tfplan
+
+# gcloud functions deploy auto-generates this per-directory on first deploy
+.gcloudignore

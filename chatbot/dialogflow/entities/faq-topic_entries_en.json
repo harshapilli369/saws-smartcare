@@ -5,7 +5,9 @@
       "hours",
       "opening hours",
       "operating hours",
-      "when are you open"
+      "when are you open",
+      "hours of operation",
+      "your schedule"
     ]
   },
   {
@@ -13,7 +15,9 @@
     "synonyms": [
       "booking",
       "how to book",
-      "make an appointment"
+      "make an appointment",
+      "book an appointment",
+      "schedule an appointment"
     ]
   },
   {
@@ -21,7 +25,9 @@
     "synonyms": [
       "cancellation",
       "cancel",
-      "cancel an appointment"
+      "cancel an appointment",
+      "cancellation policy",
+      "cancel my appointment"
     ]
   },
   {
@@ -29,7 +35,9 @@
     "synonyms": [
       "insurance",
       "insurance provider",
-      "do you take insurance"
+      "do you take insurance",
+      "insurance coverage",
+      "insurance plans"
     ]
   },
   {
@@ -38,7 +46,9 @@
       "login",
       "log in",
       "sign in",
-      "signing in"
+      "signing in",
+      "sign into my account",
+      "trouble logging in"
     ]
   }
 ]

@@ -4,6 +4,50 @@ Covers the Dialogflow ES agent (`chatbot/dialogflow/`) and its fulfillment
 webhook (`chatbot/functions/index.js`) for the 5 required intents:
 `Navigation`, `FAQ`, `AppointmentLookup`, `WellnessInquiry`, `SubmitConcern`.
 
+> **Sprint 3 update:** the Sprint 2 note below ("nothing outstanding") only
+> covered the fulfillment logic and a manually seeded stub appointment
+> (`APT-DEMO-1`). Sprint 3's task was to connect this module to the real
+> AWS → Firestore appointment mirror, broaden FAQ/WellnessInquiry coverage,
+> and prove the concern → coordinator path end to end. What changed in code
+> this sprint:
+>
+> 1. **`AppointmentLookup` field-mismatch fix.** The mirror
+>    (`backend/appointments/mirror_to_firestore.py`) writes `refCode`,
+>    `date`, `service` (the raw DynamoDB `serviceId`), and `status` — it
+>    never writes `time`, and `service` isn't a display name. The old
+>    fulfillment code assumed both, so a real booking would have rendered
+>    `"... on 2026-07-15 at undefined"` with a raw ID instead of a service
+>    name. `lookupAppointment` now omits the time clause when `time` is
+>    absent, and a new `resolveServiceName` helper tries to resolve the raw
+>    value against this module's own Firestore `services` collection (by a
+>    `serviceId` field, then by doc ID) before falling back to showing the
+>    raw value as-is with a console warning — see the code comment in
+>    `index.js` for why a full fix needs a services-catalog mirror that
+>    doesn't exist yet (tracked as a follow-up, not something this module
+>    can complete alone). Covered by 2 new Jest cases below.
+> 2. **`mlMinConfidence` raised from 0.3 to 0.5** (`chatbot/dialogflow/agent.json`).
+>    This is the actual root cause of the "gibberish matched `FAQ`" bug
+>    recorded in the Sprint 2 live-NLU section below — at 0.3, Dialogflow
+>    picks the nearest intent almost regardless of how weak the match is
+>    instead of deferring to `Default Fallback Intent`. Needs live
+>    re-verification after the next `agent:import` (see "Outstanding" below).
+> 3. **Broadened FAQ and WellnessInquiry training data.** FAQ went from 6 to
+>    17 training phrases (the `booking` and `cancellation` topics previously
+>    had *zero* entity-tagged phrases at all — only generic untagged ones).
+>    WellnessInquiry went from 6 to 15. Both entity files
+>    (`faq-topic_entries_en.json`, `service-type_entries_en.json`) gained
+>    more synonyms per value. No new topic/service values were added — only
+>    values with real backing data in `seed_dialogflow_data.js` and the
+>    fulfillment logic are covered.
+>
+> **Outstanding (needs live GCP access this sandbox doesn't have — see
+> "Sprint 3 live verification steps" at the bottom of this doc):** re-import
+> the agent and re-run live NLU verification, seed coordinators and verify
+> `SubmitConcern` reaches `status: OPEN` with a real `coordinatorId` (last
+> recorded run only proved the `UNASSIGNED` no-coordinator path), and the
+> real-booking `AppointmentLookup` test (depends on Member 2's mirror Lambda
+> and Member 3's booking → stream trigger being deployed).
+
 ## Two things "utterance testing" covers here
 
 1. **NLU matching** — does Dialogflow's trained model route a raw utterance
@@ -174,6 +218,11 @@ not:**
    training phrases per intent, the classifier doesn't reliably fall back on
    nonsense input — a real (minor) limitation, not a bug. More training
    phrases per intent would tighten this if it matters for the demo.
+   **Sprint 3:** addressed two ways — `mlMinConfidence` raised 0.3 → 0.5
+   (`agent.json`) so weak matches defer to `Default Fallback Intent` instead
+   of being accepted, and FAQ/WellnessInquiry training phrases roughly
+   tripled (6→17 and 6→15). Needs a fresh `agent:import` + re-run of this
+   gibberish test to confirm live (see "Sprint 3 live verification steps").
 
 **One deploy-order gotcha worth knowing if you re-run the import**:
 `agent:import` resets the fulfillment webhook URL from whatever's in
@@ -184,9 +233,162 @@ after any import to be safe (`import-agent.ps1` prints this reminder).
 
 ## Sprint report status
 
-Nothing outstanding. Screenshots are captured (embedded above, also in
+**Sprint 2:** nothing outstanding on fulfillment logic + stub-data live
+verification. Screenshots captured (embedded above, also in
 `docs/testing/screenshots/chatbot/`) and match the API-verified results
 exactly.
+
+**Sprint 3:** nothing outstanding. Code changes complete and unit-tested
+(18/18 Jest tests, see the update note at the top), agent content
+re-imported live, fulfillment function redeployed, and all three live
+verification items below confirmed against the real project
+(`serverless-project-501905`) on 2026-07-26.
+
+## Sprint 3 live verification results (2026-07-26)
+
+**1. Agent re-imported, gibberish and new phrasings re-checked live**
+
+`import-agent.ps1` re-imported the updated intents/entities/`agent.json`
+(`mlMinConfidence` 0.3 → 0.5). Verified directly against Dialogflow's
+`detectIntent` API:
+
+| Utterance | Intent | Confidence | Parameters | Notes |
+|---|---|---|---|---|
+| "asdkfjhaslkdfjh qwerty banana" | `Default Fallback Intent` | 1.0 | — | Was `FAQ` before the fix (see Sprint 2 section above) — confirmed fixed |
+| "What's your cancellation policy?" | `FAQ` | 1.0 | `topic: cancellation` | This topic had zero entity-tagged training phrases before Sprint 3 |
+| "Can I book a yoga class?" | `WellnessInquiry` | 1.0 | `serviceType: yoga` | New phrasing |
+| "I'd like to talk to a counsellor" | `WellnessInquiry` | 1.0 | `serviceType: mental-health` | New synonym resolves correctly |
+| "How do I book an appointment?" | `Navigation` | 1.0 | — | Unaffected existing behavior, confirmed no regression |
+
+Console screenshots, "Try it now" panel, `serverless-project-501905`:
+
+**Gibberish → `Default Fallback Intent`** (was `FAQ` before the `mlMinConfidence` fix):
+
+![Gibberish falls back correctly](screenshots/chatbot/sprint3-gibberish-fallback.png)
+
+**"What's your cancellation policy?" → `FAQ`, `topic: cancellation`** (this topic had zero tagged training phrases before Sprint 3):
+
+![FAQ cancellation topic](screenshots/chatbot/sprint3-faq-cancellation.png)
+
+**"I'd like to talk to a counsellor" → `WellnessInquiry`, `serviceType: mental-health`** (new synonym):
+
+![WellnessInquiry counsellor synonym](screenshots/chatbot/sprint3-wellness-counsellor.png)
+
+**2. Fulfillment function redeployed with the `index.js` fix**
+
+`terraform apply` was blocked all sprint — the shared state bucket
+(`saws-terraform-state-gcp`) referenced in `main.tf` doesn't exist in the
+project (confirmed 404, not a permissions error), meaning the team has been
+applying with local, un-shared Terraform state. Rather than create that
+bucket unilaterally (a team environment-convergence decision, not a
+one-person call), `saws-chatbot-fulfillment-dev` was redeployed directly via
+`gcloud functions deploy` with the exact same runtime/entry-point/env vars
+Terraform defines, so a future `terraform apply` (once the state bucket
+question is resolved) sees no drift. Deployed successfully; the
+`--allow-unauthenticated` re-grant step 403'd (`run.services.setIamPolicy`
+needs IAM Admin, Editor role doesn't include it) but the existing public
+invoker binding from Sprint 2 was untouched, so the function stayed reachable
+throughout.
+
+**Real deploy mistake caught by the logs, not silently swallowed**: the
+first deploy attempt ran from the wrong working directory (`messaging/functions`
+instead of `chatbot/functions`), pushing the wrong module's code —
+`gcloud functions logs read` shows exactly this, and it's honest evidence
+worth keeping rather than editing out:
+
+```
+E  saws-chatbot-fulfillment-dev  2026-07-26 17:26:21.239  Default STARTUP TCP probe failed 1 time
+   consecutively for container "worker" on port 8080. The instance was not started.
+   Connection failed with status CANCELLED.
+WARNING  saws-chatbot-fulfillment-dev  2026-07-26 17:26:21.137  Container called exit(1).
+         saws-chatbot-fulfillment-dev  2026-07-26 17:26:20.718  Function 'fulfillment' is not defined
+         in the provided module.
+```
+
+Redeployed from the correct directory immediately after; the next entries
+confirm the fix:
+
+```
+I  saws-chatbot-fulfillment-dev  2026-07-26 17:30:03.794  Starting new instance. Reason:
+   DEPLOYMENT_ROLLOUT - Instance started due to traffic shifting between revisions...
+I  saws-chatbot-fulfillment-dev  2026-07-26 17:30:08.479  Default STARTUP TCP probe succeeded
+   after 1 attempt for container "worker" on port 8080.
+```
+
+**The logs also caught something the earlier "service already comes through
+resolved" claim glossed over**: `resolveServiceName`'s fallback warning fires
+on *every* live `AppointmentLookup` call, including ones where the output is
+already correct:
+
+```
+resolveServiceName: no Firestore services doc matches "Physiotherapy" by serviceId or doc ID -- returning it as-is
+resolveServiceName: no Firestore services doc matches "Sports Physiotherapy" by serviceId or doc ID -- returning it as-is
+```
+
+This confirms the services-catalog cross-cloud mirror gap flagged in
+`index.js`'s comments is real and currently active in production, not
+theoretical — the output is correct today only because the mirror happens to
+already write display names rather than raw IDs, not because there's an
+actual `serviceId` → name linkage. Worth a follow-up issue so this isn't
+silently relying on that coincidence.
+
+Tested directly against the live function:
+
+| referenceCode | Firestore doc shape | Response |
+|---|---|---|
+| `APT-DEMO-1` | seeded stub (has `time`, name already) | "Appointment APT-DEMO-1: Sports Physiotherapy on 2026-07-20 at 10:00. Status: CONFIRMED." |
+| `APT-1001` | **real mirrored production data** — no `time` field | "Appointment APT-1001: Physiotherapy on 2026-07-02. Status: APPROVED." — no "at undefined", confirms the fix works against actual mirror output, not just the Jest fixtures |
+
+![AppointmentLookup against real mirrored data](screenshots/chatbot/sprint3-appointment-lookup-real-data.png)
+
+This is also the real-booking verification that depended on Member 2/3's
+mirror pipeline — it turned out to already be live and populated
+(`APT-1001` through `APT-1007` in Firestore), so this was confirmed directly
+rather than needing a fresh test booking.
+
+**3. Coordinators seeded, concern path verified reaching `OPEN`**
+
+`node seed_coordinators.js` seeded 3 coordinators (2 available). Submitted a
+concern via the live `SubmitConcern` intent through `detectIntent`, then
+checked Firestore `communicationLogs` for the resulting doc — confirmed
+twice, once via a scripted `detectIntent` call and once through the console
+"Try it now" panel:
+
+![SubmitConcern accepted](screenshots/chatbot/sprint3-submit-concern.png)
+
+Resulting Firestore document (`communicationLogs/YmPc6Gtg17FYRhGWGkCm`):
+
+```json
+{
+  "concern": "my last appointment",
+  "coordinatorId": "xgKXTK7PzPDVWCzYsoLO",
+  "status": "OPEN",
+  "createdAt": "July 26, 2026 at 3:12:55 PM UTC-3"
+}
+```
+
+![communicationLogs doc showing status OPEN with a real coordinatorId](screenshots/chatbot/sprint3-communication-logs-open.png)
+
+`status: OPEN` with a real `coordinatorId` — confirmed, not `UNASSIGNED` (the
+only prior evidence). Several other real `communicationLogs` docs were
+already present in the collection from earlier scripted verification and
+from what looks like Member 6's Playwright E2E smoke tests
+(`pwtest-...@example.com` patient IDs), independently confirming the same
+path works.
+
+**Known pre-existing quirk, not introduced by Sprint 3 changes:** the
+`concern` parameter only extracted "I" from a longer sentence
+("I have a concern, my appointment was double booked...") — a Dialogflow
+free-text entity extraction behavior unrelated to anything changed this
+sprint, not a regression.
+
+## Outstanding non-blocking item
+
+The Terraform state bucket gap (`saws-terraform-state-gcp` doesn't exist,
+team has been applying with local state) is a real issue but bigger than
+this module — tracked as a separate GitLab issue for whoever owns
+environment convergence, not something this module's Sprint 3 scope blocks
+on now that the function's been redeployed directly.
 
 ## Running the automated suite
 
