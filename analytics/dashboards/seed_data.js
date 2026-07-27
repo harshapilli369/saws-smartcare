@@ -1,11 +1,20 @@
-// Seeds Firestore with sample feedback + appointments so the Looker Studio
-// dashboard has data to chart before the live pipelines are wired end to end.
+// Seeds Firestore with sample feedback + appointments + login events so the
+// Looker Studio dashboard has data to chart before the live pipelines are
+// wired end to end.
 //
 // Shapes mirror what the AWS side replicates into Firestore:
 //   - feedback: the saws-feedback row (incl. the flat sentiment* fields the
-//     sentiment Lambda writes via the Google NL API — see backend/feedback
-//     and erd.md).
+//     sentiment Lambda writes via the Google NL API — see erd.md §2.4 and
+//     backend/feedback).
 //   - appointments: the lightweight mirror record the appointments module produces.
+//   - loginEvents: scoped in erd.md §3 (userId, timestamp, role), not yet
+//     produced by a live pipeline as of Sprint 3 -- seeded here so the
+//     login-stats + total-patients dashboard metrics can be built and tested
+//     ahead of that mirror landing.
+//
+// All doc IDs use fake/prefixed values (FB-00X, APT-100X, LOGIN-00X) so this
+// data is easy to tell apart from anything a real pipeline writes, and easy
+// to delete later.
 //
 // Usage (auth is Application Default Credentials — the shared project blocks
 // service-account key creation, so there is no key file to point at):
@@ -35,6 +44,20 @@ const appointments = [
   { refCode: 'APT-1007', date: '2026-07-06', service: 'Mental Health',        status: 'PENDING' },
 ];
 
+// role matches the Cognito group name (Patient | Coordinator), per erd.md's
+// note that role lives only in Cognito/loginEvents, never on a users table.
+const loginEvents = [
+  { username: 'anita',  role: 'Patient',     timestamp: '2026-07-20T09:12:00Z' },
+  { username: 'ben',    role: 'Patient',     timestamp: '2026-07-20T10:03:00Z' },
+  { username: 'carlos', role: 'Patient',     timestamp: '2026-07-21T08:45:00Z' },
+  { username: 'divya',  role: 'Patient',     timestamp: '2026-07-21T14:22:00Z' },
+  { username: 'evan',   role: 'Patient',     timestamp: '2026-07-22T09:00:00Z' },
+  { username: 'farah',  role: 'Patient',     timestamp: '2026-07-22T09:00:00Z' },
+  { username: 'anita',  role: 'Patient',     timestamp: '2026-07-23T09:30:00Z' }, // repeat login, same user
+  { username: 'grace',  role: 'Coordinator', timestamp: '2026-07-23T08:00:00Z' },
+  { username: 'harish', role: 'Coordinator', timestamp: '2026-07-24T08:15:00Z' },
+];
+
 async function seed() {
   const batch = db.batch();
 
@@ -49,9 +72,14 @@ async function seed() {
   for (const a of appointments) {
     batch.set(db.collection('appointments').doc(a.refCode), { ...a, syncedAt: new Date() });
   }
+  // Auto-generated IDs are fine here -- loginEvents is queried by
+  // username/timestamp, never looked up by document id.
+  loginEvents.forEach((e, i) => {
+    batch.set(db.collection('loginEvents').doc(`LOGIN-${String(i + 1).padStart(3, '0')}`), e);
+  });
 
   await batch.commit();
-  console.log(`Seeded ${feedback.length} feedback docs and ${appointments.length} appointments.`);
+  console.log(`Seeded ${feedback.length} feedback docs, ${appointments.length} appointments, ${loginEvents.length} login events.`);
 }
 
 seed().catch((err) => {

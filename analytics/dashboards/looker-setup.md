@@ -118,14 +118,26 @@ Create a new Looker Studio report and add both `_dashboard` views (§1.2) as Big
 - **Metric:** Record Count
 - Ranks the most-booked wellness services.
 
-### 2.4 KPI scorecards (nice-to-have)
-- Total feedback (Record Count on `feedback`).
-- % positive (`sentimentLabel = POSITIVE` ÷ total).
-- Total appointments.
-- Total registered patients — from `users` if mirrored, otherwise seeded (see §4.3 of the build plan).
+### 2.4 Login statistics + total registered patients (Sprint 3)
+- **Login-trend chart:** time-series on `login_events`, dimension `DATE(timestamp)`, metric
+  Record Count.
+- **Total registered patients scorecard:** `COUNT(DISTINCT username) WHERE role = 'Patient'`
+  on `login_events`.
+- Both were out of scope in Sprint 2 (login data lived only in AWS `saws-auth-logs`); the
+  cross-cloud mirror now carries login events into the `login_events` table, so these are in
+  scope. Until the live mirror is streaming, the `login_events` table is populated from the
+  seed data (§3).
 
-> Login-trend chart is **out of scope for Sprint 2** — login stats live in AWS `saws-auth-logs`
-> and are not mirrored to GCP yet (Sprint 3).
+### 2.5 KPI scorecards (nice-to-have)
+- Total feedback (Record Count on `feedback_dashboard`).
+- % positive (`sentimentLabel = POSITIVE` ÷ total).
+- Total appointments (Record Count on `appointments_dashboard`).
+
+> Validated SQL for the §2.4 login/patients charts lives in
+> [`dashboard_queries.sql`](dashboard_queries.sql) — each becomes a Looker Studio
+> "Custom Query" BigQuery data source, added to the existing report (top of this file). The
+> feedback/appointments charts in §2.1–2.3 already exist there, built directly on the
+> `_dashboard` views rather than a custom query.
 
 ---
 
@@ -157,6 +169,22 @@ supplied to the AWS side as `google_api_key` in `infrastructure/aws/terraform/te
 ```bash
 gcloud services enable language.googleapis.com
 ```
+
+### 3.1 Login events → BigQuery (Sprint 3)
+
+The Firestore→BigQuery extension (§1.1) is installed only for `feedback` and `appointments`, so
+the `login_events` table the login-stats charts (§2.4) read is loaded into BigQuery directly from
+the seed CSV rather than streamed through Firestore:
+
+```bash
+bq load --project_id=serverless-project-501905 --source_format=CSV \
+  --skip_leading_rows=1 --autodetect --replace \
+  saws_analytics.login_events analytics/dashboards/login_events_seed.csv
+```
+
+`npm run seed` also writes the same rows into the Firestore `loginEvents` collection, so once the
+cross-cloud mirror carries login events across (login data currently lives only in AWS
+`saws-auth-logs`), a `loginEvents` extension instance can replace this direct load.
 
 ---
 
