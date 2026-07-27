@@ -11,13 +11,19 @@ SNS_TOPIC_ARN = os.environ.get('SNS_TOPIC_ARN', '')
 
 NOTIFICATION_TEMPLATES = {
     'BOOK': 'Your appointment {ref} has been confirmed for {date} at {time}.',
+    'APPROVE': 'Your appointment {ref} for {date} at {time} has been approved by a wellness coordinator.',
+    'REJECT': 'Your appointment request {ref} for {date} at {time} could not be approved. '
+              'Please book another slot.',
     'CANCEL': 'Your appointment {ref} has been cancelled.',
     'REMINDER': 'Reminder: You have an appointment {ref} tomorrow at {time}.',
     'REGISTER': 'Welcome to SAWS! Your account has been created successfully.',
     'LOGIN': 'You have successfully logged in to SAWS.',
 }
 
-APPOINTMENT_ACTIONS = ('BOOK', 'CANCEL', 'REMINDER')
+# Actions whose message needs the appointment's date/time, so the row is read
+# from DynamoDB before the template is formatted. APPROVE/REJECT are enqueued
+# by the coordinator decision handlers (approve_appointment/reject_appointment).
+APPOINTMENT_ACTIONS = ('BOOK', 'APPROVE', 'REJECT', 'CANCEL', 'REMINDER')
 
 
 def lambda_handler(event, context):

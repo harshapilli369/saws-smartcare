@@ -84,15 +84,32 @@ describe('FAQ intent', () => {
   });
 });
 
+// Helper for AppointmentLookup tests: `resolveServiceName` queries the
+// `services` collection separately from the `appointments` doc fetch, so
+// these tests need collection() to branch on name rather than returning one
+// shared mock for every call.
+function mockAppointmentAndServicesCollections({ appointment, servicesByField = { empty: true, docs: [] }, servicesByDocId = { exists: false } }) {
+  mockCollection.mockImplementation((name) => {
+    if (name === 'appointments') {
+      return { doc: jest.fn().mockReturnValue({ get: jest.fn().mockResolvedValue(appointment) }) };
+    }
+    if (name === 'services') {
+      return {
+        where: jest.fn().mockReturnValue({ limit: jest.fn().mockReturnValue({ get: jest.fn().mockResolvedValue(servicesByField) }) }),
+        doc: jest.fn().mockReturnValue({ get: jest.fn().mockResolvedValue(servicesByDocId) }),
+      };
+    }
+    return {};
+  });
+}
+
 describe('AppointmentLookup intent', () => {
-  test('"Look up appointment APT-1001" -> found -> formatted details', async () => {
-    mockCollection.mockReturnValue({
-      doc: jest.fn().mockReturnValue({
-        get: jest.fn().mockResolvedValue({
-          exists: true,
-          data: () => ({ service: 'Physiotherapy', date: '2026-07-15', time: '10:00', status: 'CONFIRMED' }),
-        }),
-      }),
+  test('"Look up appointment APT-1001" -> found, doc already stores a display name -> formatted details', async () => {
+    mockAppointmentAndServicesCollections({
+      appointment: {
+        exists: true,
+        data: () => ({ service: 'Physiotherapy', date: '2026-07-15', time: '10:00', status: 'CONFIRMED' }),
+      },
     });
     const res = makeRes();
     await fulfillment(makeReq('AppointmentLookup', { referenceCode: 'APT-1001' }), res);
@@ -112,6 +129,35 @@ describe('AppointmentLookup intent', () => {
     const res = makeRes();
     await fulfillment(makeReq('AppointmentLookup', { referenceCode: '' }), res);
     expect(res.json).toHaveBeenCalledWith({ fulfillmentText: 'Please provide your appointment reference code.' });
+  });
+
+  test('real mirror shape (no time field, raw serviceId, no catalog match) -> no "at undefined", raw id shown as-is', async () => {
+    mockAppointmentAndServicesCollections({
+      appointment: {
+        exists: true,
+        data: () => ({ refCode: 'a1b2c3d4', service: 'a1b2c3d4', date: '2026-07-20', status: 'CONFIRMED' }),
+      },
+    });
+    const res = makeRes();
+    await fulfillment(makeReq('AppointmentLookup', { referenceCode: 'a1b2c3d4' }), res);
+    expect(res.json).toHaveBeenCalledWith({
+      fulfillmentText: 'Appointment a1b2c3d4: a1b2c3d4 on 2026-07-20. Status: CONFIRMED.',
+    });
+  });
+
+  test('real mirror shape with services catalog enriched by serviceId -> resolves to the display name', async () => {
+    mockAppointmentAndServicesCollections({
+      appointment: {
+        exists: true,
+        data: () => ({ refCode: 'a1b2c3d4', service: 'svc-physio-01', date: '2026-07-20', status: 'CONFIRMED' }),
+      },
+      servicesByField: { empty: false, docs: [{ data: () => ({ name: 'Sports Physiotherapy' }) }] },
+    });
+    const res = makeRes();
+    await fulfillment(makeReq('AppointmentLookup', { referenceCode: 'a1b2c3d4' }), res);
+    expect(res.json).toHaveBeenCalledWith({
+      fulfillmentText: 'Appointment a1b2c3d4: Sports Physiotherapy on 2026-07-20. Status: CONFIRMED.',
+    });
   });
 });
 

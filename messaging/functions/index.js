@@ -1,3 +1,4 @@
+const { randomUUID } = require('crypto');
 const { Firestore } = require('@google-cloud/firestore');
 
 const db = new Firestore();
@@ -21,14 +22,27 @@ exports.handleMessage = async (req, res) => {
 
   const { patientId, concern, sessionId } = data;
   const coordinator = await assignCoordinator();
+  const now = new Date();
 
+  // `concern` is kept for the existing coordinator dashboard read; the same
+  // text also opens the `messages` thread that postReply appends to, so the UI
+  // can render one conversation instead of a concern plus separate replies.
   await db.collection('communicationLogs').add({
     patientId: patientId || 'unknown',
     coordinatorId: coordinator ? coordinator.id : null,
     concern: concern || '',
     sessionId: sessionId || null,
     status: coordinator ? 'OPEN' : 'UNASSIGNED',
-    createdAt: new Date(),
+    createdAt: now,
+    messages: [{
+      messageId: randomUUID(),
+      sender: 'patient',
+      senderId: patientId || 'unknown',
+      text: concern || '',
+      sentAt: now.toISOString(),
+    }],
+    lastMessageAt: now.toISOString(),
+    lastMessageBy: 'patient',
   });
 
   console.log(
@@ -46,6 +60,11 @@ async function assignCoordinator() {
   return { id: doc.id, ...doc.data() };
 }
 
-// Both functions deploy from this one source bundle; Cloud Functions resolves
-// each entry point from the main module's exports.
+// All three functions deploy from this one source bundle; Cloud Functions
+// resolves each entry point from the main module's exports.
 exports.publishConcern = require('./publish_concern').publishConcern;
+exports.postReply = require('./post_reply').postReply;
+
+// Exported for reassign_unassigned.js so the backlog sweep uses the same
+// random-assignment rule as live routing.
+exports.assignCoordinator = assignCoordinator;

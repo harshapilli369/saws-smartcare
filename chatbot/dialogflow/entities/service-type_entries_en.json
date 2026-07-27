@@ -4,7 +4,8 @@
     "synonyms": [
       "yoga",
       "yoga classes",
-      "yoga sessions"
+      "yoga sessions",
+      "yoga class"
     ]
   },
   {
@@ -12,7 +13,9 @@
     "synonyms": [
       "physiotherapy",
       "physio",
-      "physical therapy"
+      "physical therapy",
+      "physio session",
+      "physiotherapy programs"
     ]
   },
   {
@@ -20,7 +23,9 @@
     "synonyms": [
       "nutrition",
       "nutrition coaching",
-      "diet coaching"
+      "diet coaching",
+      "nutritionist",
+      "diet plan"
     ]
   },
   {
@@ -29,7 +34,9 @@
       "mental health",
       "counselling",
       "counseling",
-      "therapy"
+      "therapy",
+      "counsellor",
+      "therapy sessions"
     ]
   }
 ]

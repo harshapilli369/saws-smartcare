@@ -17,7 +17,7 @@
   },
   "isPrivate": true,
   "customClassifier": false,
-  "mlMinConfidence": 0.3,
+  "mlMinConfidence": 0.5,
   "supportedLanguages": [],
   "onePlatformApiVersion": "v2",
   "analyzeQueryTextSentiment": false,
