@@ -25,14 +25,18 @@ The project document requires eight testing types. This maps each to its evidenc
 
 | # | Required testing type | Primary location | Status |
 |---|-----------------------|------------------|--------|
-| 1 | Successful authentication testing | `auth-test-cases.md` (#1, #11–12) | Verified |
-| 2 | Failed login testing | `auth-test-cases.md` (#2–7) | Verified / Automated |
+| 1 | Successful authentication testing | `auth-test-cases.md` (#1, #11–12); `tests/auth` (27 tests) | Verified / Automated |
+| 2 | Failed login testing | `auth-test-cases.md` (#2–7); `tests/auth` | Verified / Automated |
 | 3 | Database integrity testing | §3 of this doc | Partly verified |
-| 4 | Chatbot utterance testing | `chatbot-utterance-tests.md` | Verified |
-| 5 | API testing | per-module `tests/` + §2 flows here | Automated / Pending |
-| 6 | Lambda / Cloud Function event testing | `tests/` unit tests + §2 flows here | Automated / Pending |
-| 7 | Queue / message testing | §2 flows I2, I6, I8 here | Pending |
-| 8 | Notification delivery testing | §2 flows I1, I2, I4, I5, I6 here | Pending |
+| 4 | Chatbot utterance testing | `chatbot-utterance-tests.md`; `chatbot/functions` (18 tests) | Verified / Automated |
+| 5 | API testing | `tests/{appointments,feedback,services}` (59 tests) + §2 flows | Automated / Pending live |
+| 6 | Lambda / Cloud Function event testing | `tests/` (101 Python) + `messaging/functions` (13) + §2 flows | Automated / Pending live |
+| 7 | Queue / message testing | `tests/notifications` (15) + `messaging/functions` (13); §2 I2, I6, I8 | Automated / Pending live |
+| 8 | Notification delivery testing | `tests/notifications` handler tests; §2 I1, I2, I4, I5, I6 | Automated (handler) / Pending live delivery |
+
+> Automated layer last run: **132 tests, all pass** — see §4 for the per-suite breakdown. "Pending
+> live" means the handler logic is covered by automated tests but the deployed end-to-end path
+> (real SQS/SNS/email, live mirror) still needs a run with captured screenshots.
 
 ---
 
@@ -78,15 +82,33 @@ consistency — the rubric's "database integrity testing" line.
 
 ## 4. Running the automated layer
 
-The unit/endpoint tests the scenarios above lean on:
+Each Lambda's tests import its handler as a top-level module, so the module's own
+`backend/<module>` directory must be on `PYTHONPATH` — run the Python suites per module rather
+than pointing `pytest` at `tests/` as a whole:
 
 ```bash
-# Python (auth, appointments, feedback, services, notifications)
-cd backend/auth && pip install -r requirements.txt && pytest ../../tests -v
+# Python (auth, appointments, feedback, notifications, services)
+for m in auth appointments feedback notifications services; do
+  PYTHONPATH="backend/$m" python -m pytest "tests/$m" -q
+done
 
-# Chatbot fulfillment (Node)
-cd chatbot/functions && npm install && npm test
+# Node (chatbot + messaging Cloud Functions)
+cd chatbot/functions   && npm install && npm test
+cd messaging/functions && npm install && npm test
 ```
+
+### Last recorded run
+
+| Suite | Tests | Result |
+|-------|-------|--------|
+| Python — auth | 27 | pass |
+| Python — appointments | 33 | pass |
+| Python — feedback | 13 | pass |
+| Python — notifications | 15 | pass |
+| Python — services | 13 | pass |
+| Node — chatbot | 18 | pass |
+| Node — messaging | 13 | pass |
+| **Total** | **132** | **all pass** |
 
 As each Pending scenario's underlying feature merges to `develop`, run it end-to-end, flip its
 status to Verified, and drop the screenshot/log evidence into
