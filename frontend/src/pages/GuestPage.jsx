@@ -3,6 +3,16 @@ import { Link } from 'react-router-dom';
 import { feedbackAPI, servicesAPI } from '../services/api';
 import ChatbotWidget from '../components/ChatbotWidget';
 
+// Feedback rows only carry serviceId + a raw ISO timestamp — resolve the
+// former against the services list and make the latter human-readable
+// rather than rendering API internals straight to the page.
+function formatDate(iso) {
+  const d = new Date(iso);
+  return Number.isNaN(d.getTime())
+    ? iso
+    : d.toLocaleDateString('en-US', { year: 'numeric', month: 'short', day: 'numeric' });
+}
+
 // Public-facing page: layout follows the guest landing + feature section
 // wireframes in saws UI Wireframes.pdf.
 export default function GuestPage() {
@@ -19,6 +29,11 @@ export default function GuestPage() {
       .then((res) => setFeedback((res.data || []).slice(0, 6)))
       .catch(() => setFeedback([]));
   }, []);
+
+  const serviceName = (serviceId) => {
+    const svc = (services || []).find((s) => s.serviceId === serviceId);
+    return svc ? svc.name : serviceId;
+  };
 
   return (
     <div className="page">
@@ -107,13 +122,13 @@ export default function GuestPage() {
           ) : (
             <div className="grid">
               {services.map((s) => (
-                <div className="tile" key={s.serviceId}>
+                <Link to={`/services/${s.serviceId}`} className="tile" key={s.serviceId} style={{ display: 'block' }}>
                   <h3>{s.name}</h3>
                   <p>{s.description}</p>
                   <p className="card-subtitle">
                     {s.durationMinutes} min · ${s.price}
                   </p>
-                </div>
+                </Link>
               ))}
             </div>
           )}
@@ -132,6 +147,9 @@ export default function GuestPage() {
               {feedback.map((f) => (
                 <div className="tile" key={f.feedbackId}>
                   <p style={{ marginTop: 0 }}>“{f.feedbackText}”</p>
+                  <p className="card-subtitle" style={{ marginBottom: '0.5rem' }}>
+                    {serviceName(f.serviceId)} · {formatDate(f.createdAt)}
+                  </p>
                   {f.sentimentLabel && (
                     <span className={`status ${String(f.sentimentLabel).toLowerCase()}`}>{f.sentimentLabel}</span>
                   )}

@@ -8,6 +8,7 @@ import ProfilePage from './pages/ProfilePage';
 import PatientDashboard from './pages/PatientDashboard';
 import CoordinatorDashboard from './pages/CoordinatorDashboard';
 import FeedbackPage from './pages/FeedbackPage';
+import ServiceDetailPage from './pages/ServiceDetailPage';
 import { getRole, isLoggedIn } from './services/session';
 
 function RequireRole({ role, children }) {
@@ -26,6 +27,7 @@ export default function App() {
         <Route path="/register" element={<RegisterPage />} />
         <Route path="/profile" element={<ProfilePage />} />
         <Route path="/feedback" element={<FeedbackPage />} />
+        <Route path="/services/:serviceId" element={<ServiceDetailPage />} />
         <Route
           path="/dashboard"
           element={

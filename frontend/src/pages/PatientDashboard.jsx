@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { apiError, appointmentAPI, feedbackAPI, messagingAPI, servicesAPI } from '../services/api';
 import { getUser, isLoggedIn } from '../services/session';
 import ChatbotWidget from '../components/ChatbotWidget';
@@ -22,10 +22,13 @@ function greeting() {
 
 export default function PatientDashboard() {
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
   const user = getUser();
   const [services, setServices] = useState([]);
   const [appointments, setAppointments] = useState([]);
-  const [booking, setBooking] = useState({ serviceId: '', date: '', time: '' });
+  // Preselects the service when arriving via a "Book this service" link
+  // from the service detail page (?service=svc-001#book).
+  const [booking, setBooking] = useState({ serviceId: searchParams.get('service') || '', date: '', time: '' });
   const [feedback, setFeedback] = useState({ appointmentId: '', feedbackText: '' });
   const [concern, setConcern] = useState('');
   const [notice, setNotice] = useState(null);
