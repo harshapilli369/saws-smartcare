@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { apiError, appointmentAPI, communicationAPI } from '../services/api';
+import { apiError, appointmentAPI, communicationAPI, servicesAPI } from '../services/api';
 import { getRole, getUser } from '../services/session';
 import DashLayout from '../components/DashLayout';
 
@@ -22,21 +22,60 @@ function initialsOf(name) {
     .join('');
 }
 
+// Audit-trail entries and concern timestamps are raw ISO strings from the
+// API — render them as something a coordinator can actually read at a glance.
+function formatDateTime(iso) {
+  const d = new Date(iso);
+  return Number.isNaN(d.getTime())
+    ? iso
+    : d.toLocaleString('en-US', { year: 'numeric', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+}
+
+// Concerns raised through the chatbot carry the full Dialogflow session path
+// as patientId when no real patient is identified — show something readable
+// instead of breaking the layout with `projects/.../agent/sessions/…`.
+function displayPatientId(id) {
+  if (!id) return 'Unknown';
+  if (id.includes('@')) return id;
+  const sessionMatch = id.match(/sessions\/([^/]+)$/);
+  if (sessionMatch) return `Guest (chat ${sessionMatch[1].slice(-8)})`;
+  return id.length > 30 ? `${id.slice(0, 12)}…${id.slice(-8)}` : id;
+}
+
+// coordinatorId is a raw Firestore auto-ID (20 random chars) — a real
+// coordinator username would be an email, so only mask the auto-IDs.
+function displayCoordinatorId(id) {
+  return /^[A-Za-z0-9]{20}$/.test(id) ? 'a coordinator' : id;
+}
+
 export default function CoordinatorDashboard() {
   const navigate = useNavigate();
   const user = getUser();
   const [pending, setPending] = useState([]);
+  const [services, setServices] = useState([]);
   const [logs, setLogs] = useState(null); // { appointmentId, entries }
   const [concerns, setConcerns] = useState([]);
   const [notice, setNotice] = useState(null);
 
   const say = (kind, text) => setNotice({ kind, text });
 
+  const serviceName = (serviceId) => {
+    const svc = services.find((s) => s.serviceId === serviceId);
+    return svc ? svc.name : serviceId;
+  };
+
   const loadPending = useCallback(() => {
     appointmentAPI
       .listByStatus('PENDING')
       .then((res) => setPending(res.data || []))
       .catch(() => setPending([]));
+  }, []);
+
+  const loadServices = useCallback(() => {
+    servicesAPI
+      .getAll()
+      .then((res) => setServices(res.data || []))
+      .catch(() => setServices([]));
   }, []);
 
   const loadConcerns = useCallback(() => {
@@ -53,8 +92,9 @@ export default function CoordinatorDashboard() {
       return;
     }
     loadPending();
+    loadServices();
     loadConcerns();
-  }, [navigate, loadPending, loadConcerns]);
+  }, [navigate, loadPending, loadServices, loadConcerns]);
 
   const handleApprove = async (appointmentId) => {
     try {
@@ -145,7 +185,7 @@ export default function CoordinatorDashboard() {
                         <div className="msg-meta">Ref {a.appointmentId}</div>
                       </td>
                       <td>
-                        <span className="status">{a.serviceId}</span>
+                        <span className="status">{serviceName(a.serviceId)}</span>
                       </td>
                       <td>
                         {a.date}
@@ -203,7 +243,7 @@ export default function CoordinatorDashboard() {
                           <td>{entry.action}</td>
                           <td>{entry.performedBy}</td>
                           <td>{entry.details}</td>
-                          <td>{entry.createdAt}</td>
+                          <td>{formatDateTime(entry.createdAt)}</td>
                         </tr>
                       ))}
                     </tbody>
@@ -224,13 +264,14 @@ export default function CoordinatorDashboard() {
           ) : (
             concerns.map((c) => (
               <div className="msg" key={c.id}>
-                <span className="avatar">{initialsOf(c.patientId)}</span>
+                <span className="avatar">{initialsOf(displayPatientId(c.patientId))}</span>
                 <div className="msg-body">
-                  <div className="msg-name">{c.patientId}</div>
+                  <div className="msg-name">{displayPatientId(c.patientId)}</div>
                   <p className="msg-text">{c.concern}</p>
                   <div className="msg-meta">
                     <span className={`status ${String(c.status).toLowerCase()}`}>{c.status}</span>{' '}
-                    {c.coordinatorId ? `assigned to ${c.coordinatorId}` : 'awaiting a coordinator'} · {c.createdAt}
+                    {c.coordinatorId ? `assigned to ${displayCoordinatorId(c.coordinatorId)}` : 'awaiting a coordinator'} ·{' '}
+                    {formatDateTime(c.createdAt)}
                   </div>
                 </div>
               </div>
