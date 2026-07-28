@@ -63,8 +63,8 @@ export default function FeedbackPage() {
           <div className="grid section">
             {feedback.map((f) => (
               <div className="tile" key={f.feedbackId}>
-                <p style={{ marginTop: 0 }}>“{f.feedbackText}”</p>
-                <p className="card-subtitle" style={{ marginBottom: '0.5rem' }}>
+                <p className="feedback-quote">“{f.feedbackText}”</p>
+                <p className="feedback-meta">
                   {serviceName(f.serviceId)} · {formatDate(f.createdAt)}
                 </p>
                 {f.sentimentLabel && (
