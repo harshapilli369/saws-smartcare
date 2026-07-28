@@ -1,12 +1,23 @@
 import React, { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { feedbackAPI } from '../services/api';
+import { feedbackAPI, servicesAPI } from '../services/api';
 import { getRole } from '../services/session';
+
+// Feedback rows only carry serviceId + a raw ISO timestamp — resolve the
+// former against the services list and make the latter human-readable
+// rather than rendering API internals straight to the page.
+function formatDate(iso) {
+  const d = new Date(iso);
+  return Number.isNaN(d.getTime())
+    ? iso
+    : d.toLocaleDateString('en-US', { year: 'numeric', month: 'short', day: 'numeric' });
+}
 
 // Public page: guests can browse all patient feedback with the sentiment the
 // analytics module attaches. Patients submit feedback from their dashboard.
 export default function FeedbackPage() {
   const [feedback, setFeedback] = useState(null); // null = loading, [] = empty/error
+  const [services, setServices] = useState([]);
   const [failed, setFailed] = useState(false);
 
   useEffect(() => {
@@ -17,7 +28,16 @@ export default function FeedbackPage() {
         setFailed(true);
         setFeedback([]);
       });
+    servicesAPI
+      .getAll()
+      .then((res) => setServices(res.data || []))
+      .catch(() => setServices([]));
   }, []);
+
+  const serviceName = (serviceId) => {
+    const svc = services.find((s) => s.serviceId === serviceId);
+    return svc ? svc.name : serviceId;
+  };
 
   return (
     <div className="page">
@@ -43,9 +63,9 @@ export default function FeedbackPage() {
           <div className="grid section">
             {feedback.map((f) => (
               <div className="tile" key={f.feedbackId}>
-                <p style={{ marginTop: 0 }}>“{f.feedbackText}”</p>
-                <p className="card-subtitle" style={{ marginBottom: '0.5rem' }}>
-                  {f.serviceId} · {f.createdAt}
+                <p className="feedback-quote">“{f.feedbackText}”</p>
+                <p className="feedback-meta">
+                  {serviceName(f.serviceId)} · {formatDate(f.createdAt)}
                 </p>
                 {f.sentimentLabel && (
                   <span className={`status ${String(f.sentimentLabel).toLowerCase()}`}>{f.sentimentLabel}</span>
