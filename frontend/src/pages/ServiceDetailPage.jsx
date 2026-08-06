@@ -37,10 +37,20 @@ export default function ServiceDetailPage() {
           <div className="card card-wide section">
             <h1 style={{ marginTop: 0 }}>{service.name}</h1>
             <p className="card-subtitle">{service.type}</p>
+            {service.doctorName && <p className="card-subtitle">👩‍⚕️ {service.doctorName}</p>}
             <p>{service.description}</p>
-            <p className="card-subtitle">
-              {service.durationMinutes} min · ${service.price}
-            </p>
+            {service.promoLabel && service.discountedPrice ? (
+              <p className="card-subtitle">
+                {service.durationMinutes} min ·{' '}
+                <span style={{ textDecoration: 'line-through', opacity: 0.6 }}>${service.price}</span>{' '}
+                <strong>${service.discountedPrice}</strong>{' '}
+                <span className="status open">{service.promoLabel}</span>
+              </p>
+            ) : (
+              <p className="card-subtitle">
+                {service.durationMinutes} min · ${service.price}
+              </p>
+            )}
             {bookHref ? (
               <Link to={bookHref}>
                 <button className="btn">Book this service</button>

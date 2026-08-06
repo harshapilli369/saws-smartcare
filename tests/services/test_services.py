@@ -140,3 +140,55 @@ def test_update_rejects_no_fields():
     with patch('update_service.get_service_or_none', return_value=dict(VALID_SERVICE, serviceId='svc-1')):
         result = update_handler(event(claims=COORDINATOR, path_params={'serviceId': 'svc-1'}, body={}), None)
     assert result['statusCode'] == 400
+
+
+# ── Doctor + promotional package fields ──────────────────────────────────────
+@patch('create_service.services_table')
+def test_create_stores_doctor_and_promo(mock_table):
+    body = dict(VALID_SERVICE, doctorName='Dr. Sarah Chen', promoLabel='Bundle: 3 sessions', discountedPrice=40)
+    result = create_handler(event(claims=COORDINATOR, body=body), None)
+    assert result['statusCode'] == 201
+    item = mock_table.put_item.call_args.kwargs['Item']
+    assert item['doctorName'] == 'Dr. Sarah Chen'
+    assert item['promoLabel'] == 'Bundle: 3 sessions'
+    assert item['discountedPrice'] == 40
+
+
+@patch('create_service.services_table')
+def test_create_omits_optional_fields_when_absent(mock_table):
+    result = create_handler(event(claims=COORDINATOR, body=VALID_SERVICE), None)
+    assert result['statusCode'] == 201
+    item = mock_table.put_item.call_args.kwargs['Item']
+    assert 'doctorName' not in item and 'promoLabel' not in item and 'discountedPrice' not in item
+
+
+@patch('create_service.services_table')
+def test_create_rejects_discount_not_below_price(mock_table):
+    body = dict(VALID_SERVICE, price=50, discountedPrice=60)
+    result = create_handler(event(claims=COORDINATOR, body=body), None)
+    assert result['statusCode'] == 400
+    mock_table.put_item.assert_not_called()
+
+
+@patch('update_service.get_service_or_none')
+@patch('update_service.services_table')
+def test_update_sets_doctor_and_promo(mock_table, mock_get):
+    existing = dict(VALID_SERVICE, serviceId='svc-1', active=True)
+    mock_get.side_effect = [existing, dict(existing, doctorName='Dr. Osei')]
+    body = {'doctorName': 'Dr. Osei', 'promoLabel': 'New patient offer', 'discountedPrice': 45}
+    result = update_handler(event(claims=COORDINATOR, path_params={'serviceId': 'svc-1'}, body=body), None)
+    assert result['statusCode'] == 200
+    values = mock_table.update_item.call_args.kwargs['ExpressionAttributeValues']
+    assert values[':doctorName'] == 'Dr. Osei'
+    assert values[':promoLabel'] == 'New patient offer'
+    assert values[':discountedPrice'] == 45
+
+
+@patch('update_service.get_service_or_none')
+@patch('update_service.services_table')
+def test_update_rejects_discount_not_below_stored_price(mock_table, mock_get):
+    # price not in the body -> checked against the stored price (50).
+    mock_get.return_value = dict(VALID_SERVICE, serviceId='svc-1', price=Decimal('50'))
+    result = update_handler(event(claims=COORDINATOR, path_params={'serviceId': 'svc-1'}, body={'discountedPrice': 55}), None)
+    assert result['statusCode'] == 400
+    mock_table.update_item.assert_not_called()
