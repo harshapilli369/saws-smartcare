@@ -56,6 +56,7 @@ export default function CoordinatorDashboard() {
   const [logs, setLogs] = useState(null); // { appointmentId, entries }
   const [concerns, setConcerns] = useState([]);
   const [notice, setNotice] = useState(null);
+  const [replyDrafts, setReplyDrafts] = useState({});
 
   const say = (kind, text) => setNotice({ kind, text });
 
@@ -115,6 +116,18 @@ export default function CoordinatorDashboard() {
       loadPending();
     } catch (err) {
       say('error', apiError(err, 'Could not reject this appointment'));
+    }
+  };
+
+  const handleSendReply = async (concernId) => {
+    const message = (replyDrafts[concernId] || '').trim();
+    if (!message) return;
+    try {
+      await communicationAPI.sendReply({ concernId, sender: 'coordinator', senderId: user ? user.username : '', message });
+      setReplyDrafts((prev) => ({ ...prev, [concernId]: '' }));
+      loadConcerns();
+    } catch (err) {
+      say('error', apiError(err, 'Could not send your reply'));
     }
   };
 
@@ -273,6 +286,31 @@ export default function CoordinatorDashboard() {
                     {c.coordinatorId ? `assigned to ${displayCoordinatorId(c.coordinatorId)}` : 'awaiting a coordinator'} ·{' '}
                     {formatDateTime(c.createdAt)}
                   </div>
+
+                  {(c.messages || []).length > 1 && (
+                    <div style={{ margin: '0.5rem 0', paddingLeft: '0.75rem', borderLeft: '2px solid var(--color-border)' }}>
+                      {c.messages.slice(1).map((m) => (
+                        <p key={m.messageId} className="msg-text" style={{ margin: '0.25rem 0' }}>
+                          <strong>{m.sender === 'coordinator' ? 'You' : 'Patient'}:</strong> {m.text}
+                        </p>
+                      ))}
+                    </div>
+                  )}
+
+                  {communicationAPI.isReplyConfigured() && (
+                    <div style={{ display: 'flex', gap: '0.5rem', marginTop: '0.5rem' }}>
+                      <input
+                        placeholder="Type a reply…"
+                        style={{ flex: 1 }}
+                        value={replyDrafts[c.id] || ''}
+                        onChange={(e) => setReplyDrafts((prev) => ({ ...prev, [c.id]: e.target.value }))}
+                        onKeyDown={(e) => e.key === 'Enter' && handleSendReply(c.id)}
+                      />
+                      <button className="btn btn-inline" type="button" onClick={() => handleSendReply(c.id)}>
+                        Send
+                      </button>
+                    </div>
+                  )}
                 </div>
               </div>
             ))

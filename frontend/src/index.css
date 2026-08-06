@@ -314,6 +314,20 @@ a {
   background: var(--color-primary);
 }
 
+/* ── Cipher clue (login stage 3) ───────────────────────────────────────── */
+.cipher-clue {
+  display: inline-block;
+  margin: 0.4rem 0 0.6rem;
+  padding: 0.5rem 1rem;
+  border-radius: var(--radius);
+  background: var(--color-primary-light);
+  color: var(--color-primary);
+  font-family: 'SFMono-Regular', Consolas, Menlo, monospace;
+  font-size: 1.2rem;
+  font-weight: 700;
+  letter-spacing: 0.15em;
+}
+
 /* ── Badge ──────────────────────────────────────────────────────────────── */
 .badge {
   display: inline-block;

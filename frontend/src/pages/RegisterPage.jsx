@@ -2,12 +2,20 @@ import React, { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { authAPI } from '../services/api';
 
-const SECURITY_QUESTIONS = [
+const PATIENT_SECURITY_QUESTIONS = [
   "What is your pet's name?",
   'What is your mother’s maiden name?',
   'What was the name of your first school?',
   'What city were you born in?',
   'What is your favorite book?',
+];
+
+const COORDINATOR_SECURITY_QUESTIONS = [
+  'What was your first job title?',
+  'What is the name of your professional mentor?',
+  'What was the name of your first workplace?',
+  'What city did you complete your training in?',
+  'What is your staff ID number?',
 ];
 
 export default function RegisterPage() {
@@ -18,6 +26,7 @@ export default function RegisterPage() {
   const [loading, setLoading] = useState(false);
 
   const update = (field) => (e) => setFormData({ ...formData, [field]: e.target.value });
+  const securityQuestions = formData.role === 'COORDINATOR' ? COORDINATOR_SECURITY_QUESTIONS : PATIENT_SECURITY_QUESTIONS;
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -48,13 +57,13 @@ export default function RegisterPage() {
             <div className="role-toggle">
               <div
                 className={`role-option ${formData.role === 'PATIENT' ? 'active' : ''}`}
-                onClick={() => setFormData({ ...formData, role: 'PATIENT' })}
+                onClick={() => setFormData({ ...formData, role: 'PATIENT', securityQuestion: undefined })}
               >
                 Registered Patient
               </div>
               <div
                 className={`role-option ${formData.role === 'COORDINATOR' ? 'active' : ''}`}
-                onClick={() => setFormData({ ...formData, role: 'COORDINATOR' })}
+                onClick={() => setFormData({ ...formData, role: 'COORDINATOR', securityQuestion: undefined })}
               >
                 Wellness Coordinator
               </div>
@@ -70,11 +79,11 @@ export default function RegisterPage() {
             </div>
             <div className="field">
               <label>Security question</label>
-              <select defaultValue="" onChange={update('securityQuestion')} required>
+              <select key={formData.role} defaultValue="" onChange={update('securityQuestion')} required>
                 <option value="" disabled>
                   Select a security question
                 </option>
-                {SECURITY_QUESTIONS.map((q) => (
+                {securityQuestions.map((q) => (
                   <option key={q} value={q}>
                     {q}
                   </option>
