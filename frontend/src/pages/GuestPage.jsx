@@ -124,10 +124,20 @@ export default function GuestPage() {
               {services.map((s) => (
                 <Link to={`/services/${s.serviceId}`} className="tile" key={s.serviceId} style={{ display: 'block' }}>
                   <h3>{s.name}</h3>
+                  {s.doctorName && <p className="card-subtitle">👩‍⚕️ {s.doctorName}</p>}
                   <p>{s.description}</p>
-                  <p className="card-subtitle">
-                    {s.durationMinutes} min · ${s.price}
-                  </p>
+                  {s.promoLabel && s.discountedPrice ? (
+                    <p className="card-subtitle">
+                      {s.durationMinutes} min ·{' '}
+                      <span style={{ textDecoration: 'line-through', opacity: 0.6 }}>${s.price}</span>{' '}
+                      <strong>${s.discountedPrice}</strong>{' '}
+                      <span className="status open">{s.promoLabel}</span>
+                    </p>
+                  ) : (
+                    <p className="card-subtitle">
+                      {s.durationMinutes} min · ${s.price}
+                    </p>
+                  )}
                 </Link>
               ))}
             </div>
