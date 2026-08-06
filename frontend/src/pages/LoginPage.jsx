@@ -115,14 +115,12 @@ export default function LoginPage() {
         {stage === 3 && (
           <form onSubmit={handleStage3}>
             <div className="field">
-              <label>Decode your healthcare code</label>
-              <p className="card-subtitle" style={{ margin: '0 0 0.6rem', fontSize: '1.1rem', fontWeight: 700, color: 'var(--color-text)' }}>
-                {session.cipherClue}
-              </p>
+              <label>Security check — solve your clue</label>
+              <div className="cipher-clue">{session.cipherClue}</div>
               <p className="field-hint" style={{ marginTop: 0 }}>
-                Shift each letter back {session.caesarShift} place{session.caesarShift === 1 ? '' : 's'} in the alphabet, then enter the decoded word.
+                Hint: shift each letter back {session.caesarShift} place{session.caesarShift === 1 ? '' : 's'} in the alphabet — that spells your healthcare code word.
               </p>
-              <input placeholder="Decoded answer" onChange={update('cipherAnswer')} required />
+              <input placeholder="Enter your healthcare code word" onChange={update('cipherAnswer')} required />
             </div>
             <button className="btn" type="submit" disabled={loading}>
               {loading ? 'Signing in…' : 'Login'}

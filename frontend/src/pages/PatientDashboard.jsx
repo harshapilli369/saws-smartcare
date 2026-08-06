@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
-import { apiError, appointmentAPI, feedbackAPI, messagingAPI, servicesAPI } from '../services/api';
+import { apiError, appointmentAPI, communicationAPI, feedbackAPI, messagingAPI, servicesAPI } from '../services/api';
 import { getUser, isLoggedIn } from '../services/session';
 import ChatbotWidget from '../components/ChatbotWidget';
 import DashLayout from '../components/DashLayout';
@@ -13,7 +13,17 @@ const NAV = [
   { icon: '🕘', label: 'History', href: '#history' },
   { icon: '📝', label: 'Feedback', href: '#feedback' },
   { icon: '💬', label: 'Chat', href: '#concern' },
+  { icon: '🗨️', label: 'My concerns', href: '#my-concerns' },
 ];
+
+// Concern timestamps are raw ISO strings from Firestore — render them as
+// something readable, same treatment as CoordinatorDashboard's formatDateTime.
+function formatDateTime(iso) {
+  const d = new Date(iso);
+  return Number.isNaN(d.getTime())
+    ? iso
+    : d.toLocaleString('en-US', { year: 'numeric', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+}
 
 function greeting() {
   const h = new Date().getHours();
@@ -33,6 +43,8 @@ export default function PatientDashboard() {
   const [concern, setConcern] = useState('');
   const [notice, setNotice] = useState(null);
   const [loading, setLoading] = useState(false);
+  const [myConcerns, setMyConcerns] = useState([]);
+  const [replyDrafts, setReplyDrafts] = useState({});
 
   const say = (kind, text) => setNotice({ kind, text });
 
@@ -42,6 +54,14 @@ export default function PatientDashboard() {
       .then((res) => setAppointments(res.data || []))
       .catch(() => setAppointments([]));
   }, []);
+
+  const loadMyConcerns = useCallback(() => {
+    if (!communicationAPI.isConfigured() || !user) return;
+    communicationAPI
+      .getLogs()
+      .then((logs) => setMyConcerns(logs.filter((c) => c.patientId === user.username)))
+      .catch(() => setMyConcerns([]));
+  }, [user]);
 
   useEffect(() => {
     if (!isLoggedIn()) {
@@ -53,7 +73,8 @@ export default function PatientDashboard() {
       .then((res) => setServices(res.data || []))
       .catch(() => setServices([]));
     loadAppointments();
-  }, [navigate, loadAppointments]);
+    loadMyConcerns();
+  }, [navigate, loadAppointments, loadMyConcerns]);
 
   const handleBook = async (e) => {
     e.preventDefault();
@@ -108,6 +129,18 @@ export default function PatientDashboard() {
       setConcern('');
     } catch (err) {
       say('error', apiError(err, 'Could not submit your concern'));
+    }
+  };
+
+  const handleSendReply = async (concernId) => {
+    const message = (replyDrafts[concernId] || '').trim();
+    if (!message) return;
+    try {
+      await communicationAPI.sendReply({ concernId, sender: 'patient', senderId: user ? user.username : '', message });
+      setReplyDrafts((prev) => ({ ...prev, [concernId]: '' }));
+      loadMyConcerns();
+    } catch (err) {
+      say('error', apiError(err, 'Could not send your reply'));
     }
   };
 
@@ -298,6 +331,52 @@ export default function PatientDashboard() {
                 <p className="field-hint">Set REACT_APP_PUBLISH_CONCERN_URL to enable this form.</p>
               )}
             </form>
+          </div>
+
+          <div className="card section" id="my-concerns" style={{ maxWidth: 'none' }}>
+            <h3 className="card-title">My concerns</h3>
+            {!communicationAPI.isConfigured() ? (
+              <p className="field-hint">Set REACT_APP_GCP_PROJECT_ID to load your concerns.</p>
+            ) : myConcerns.length === 0 ? (
+              <p className="card-subtitle">No concerns submitted yet.</p>
+            ) : (
+              myConcerns.map((c) => (
+                <div className="msg" key={c.id}>
+                  <div className="msg-body">
+                    <p className="msg-text">{c.concern}</p>
+                    <div className="msg-meta">
+                      <span className={`status ${String(c.status).toLowerCase()}`}>{c.status}</span>{' '}
+                      {c.coordinatorId ? 'a coordinator has replied' : 'awaiting a coordinator'} · {formatDateTime(c.createdAt)}
+                    </div>
+
+                    {(c.messages || []).length > 1 && (
+                      <div style={{ margin: '0.5rem 0', paddingLeft: '0.75rem', borderLeft: '2px solid var(--color-border)' }}>
+                        {c.messages.slice(1).map((m) => (
+                          <p key={m.messageId} className="msg-text" style={{ margin: '0.25rem 0' }}>
+                            <strong>{m.sender === 'patient' ? 'You' : 'Coordinator'}:</strong> {m.text}
+                          </p>
+                        ))}
+                      </div>
+                    )}
+
+                    {communicationAPI.isReplyConfigured() && (
+                      <div style={{ display: 'flex', gap: '0.5rem', marginTop: '0.5rem' }}>
+                        <input
+                          placeholder="Type a reply…"
+                          style={{ flex: 1 }}
+                          value={replyDrafts[c.id] || ''}
+                          onChange={(e) => setReplyDrafts((prev) => ({ ...prev, [c.id]: e.target.value }))}
+                          onKeyDown={(e) => e.key === 'Enter' && handleSendReply(c.id)}
+                        />
+                        <button className="btn btn-inline" type="button" onClick={() => handleSendReply(c.id)}>
+                          Send
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                </div>
+              ))
+            )}
           </div>
 
           <div className="cta-card section">

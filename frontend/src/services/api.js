@@ -7,6 +7,7 @@ const API_BASE = process.env.REACT_APP_API_BASE_URL;
 const AUTH_API_BASE = process.env.REACT_APP_AUTH_API_URL || API_BASE;
 const APPOINTMENTS_API_BASE = process.env.REACT_APP_APPOINTMENTS_API_URL || API_BASE;
 const PUBLISH_CONCERN_URL = process.env.REACT_APP_PUBLISH_CONCERN_URL;
+const POST_REPLY_URL = process.env.REACT_APP_POST_REPLY_URL;
 const GCP_PROJECT_ID = process.env.REACT_APP_GCP_PROJECT_ID;
 const FIREBASE_API_KEY = process.env.REACT_APP_FIREBASE_API_KEY;
 
@@ -105,4 +106,11 @@ export const communicationAPI = {
           ...fromFirestoreFields(doc.fields),
         }))
       ),
+  // Reply half of the messaging loop (messaging/functions/post_reply.js) —
+  // appends to the same concern document's `messages` array that getLogs
+  // above already reads. concernId is the Firestore document id (getLogs'
+  // `id` field), not the sessionId the concern was originally submitted with.
+  isReplyConfigured: () => Boolean(POST_REPLY_URL),
+  sendReply: ({ concernId, sender, senderId, message }) =>
+    axios.post(POST_REPLY_URL, { concernId, sender, senderId, message }).then((res) => res.data),
 };

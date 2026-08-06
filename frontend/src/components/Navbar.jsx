@@ -1,19 +1,10 @@
 import React from 'react';
-import { Link, useLocation, useNavigate } from 'react-router-dom';
+import { Link, useLocation } from 'react-router-dom';
 
 export default function Navbar() {
   const location = useLocation();
-  const navigate = useNavigate();
   const role = localStorage.getItem('role');
   const isLoggedIn = Boolean(localStorage.getItem('idToken'));
-
-  const handleLogout = () => {
-    localStorage.removeItem('idToken');
-    localStorage.removeItem('accessToken');
-    localStorage.removeItem('refreshToken');
-    localStorage.removeItem('role');
-    navigate('/login');
-  };
 
   return (
     <header className="navbar" key={location.pathname}>
@@ -38,11 +29,9 @@ export default function Navbar() {
               </Link>
             )}
             <Link className="navbar-link" to="/profile">
-              Profile {role && <span className="badge">{role}</span>}
+              Profile
             </Link>
-            <button className="btn btn-secondary" style={{ width: 'auto', padding: '0.4rem 1rem' }} onClick={handleLogout}>
-              Log out
-            </button>
+            {role && <span className="badge">{role}</span>}
           </>
         ) : (
           <>
