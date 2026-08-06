@@ -10,6 +10,7 @@ const NAV = [
   { icon: '▦', label: 'Overview', href: '#top', active: true },
   { icon: '📅', label: 'Appointments', href: '#pending' },
   { icon: '💬', label: 'Messages', href: '#concerns' },
+  { icon: '🩺', label: 'Services', href: '#services' },
   { icon: '📈', label: 'Analytics', href: '#analytics' },
 ];
 
@@ -57,8 +58,38 @@ export default function CoordinatorDashboard() {
   const [concerns, setConcerns] = useState([]);
   const [notice, setNotice] = useState(null);
   const [replyDrafts, setReplyDrafts] = useState({});
+  const [editingId, setEditingId] = useState(null); // serviceId being edited
+  const [form, setForm] = useState({});
 
   const say = (kind, text) => setNotice({ kind, text });
+
+  const startEdit = (s) => {
+    setEditingId(s.serviceId);
+    setForm({
+      doctorName: s.doctorName || '',
+      price: s.price ?? '',
+      promoLabel: s.promoLabel || '',
+      discountedPrice: s.discountedPrice ?? '',
+    });
+  };
+
+  const setField = (key) => (e) => setForm((f) => ({ ...f, [key]: e.target.value }));
+
+  const saveService = async (serviceId) => {
+    // doctorName / promoLabel are always sent (empty string clears them);
+    // price / discountedPrice must be positive, so send them only when filled.
+    const payload = { doctorName: form.doctorName.trim(), promoLabel: form.promoLabel.trim() };
+    if (String(form.price).trim() !== '') payload.price = Number(form.price);
+    if (String(form.discountedPrice).trim() !== '') payload.discountedPrice = Number(form.discountedPrice);
+    try {
+      const res = await servicesAPI.update(serviceId, payload);
+      say('success', res.message || 'Service updated');
+      setEditingId(null);
+      loadServices();
+    } catch (err) {
+      say('error', apiError(err, 'Could not update the service'));
+    }
+  };
 
   const serviceName = (serviceId) => {
     const svc = services.find((s) => s.serviceId === serviceId);
@@ -316,6 +347,69 @@ export default function CoordinatorDashboard() {
             ))
           )}
         </div>
+      </div>
+
+      <div className="card section" id="services" style={{ maxWidth: 'none' }}>
+        <h3 className="card-title">Manage services</h3>
+        <p className="card-subtitle">Set the doctor/specialist and promotional package for each service.</p>
+        {services.length === 0 ? (
+          <p className="card-subtitle">No services yet.</p>
+        ) : (
+          <div className="table-wrap">
+            <table className="table">
+              <thead>
+                <tr>
+                  <th>Service</th>
+                  <th>Doctor / specialist</th>
+                  <th>Price</th>
+                  <th>Promotion</th>
+                  <th>Action</th>
+                </tr>
+              </thead>
+              <tbody>
+                {services.map((s) =>
+                  editingId === s.serviceId ? (
+                    <tr key={s.serviceId}>
+                      <td><strong>{s.name}</strong></td>
+                      <td>
+                        <input className="input" value={form.doctorName} onChange={setField('doctorName')} placeholder="Dr. Name" />
+                      </td>
+                      <td>
+                        <input className="input" type="number" min="0" step="0.01" value={form.price} onChange={setField('price')} style={{ width: '6rem' }} />
+                      </td>
+                      <td>
+                        <input className="input" value={form.promoLabel} onChange={setField('promoLabel')} placeholder="Bundle: 3 sessions" />
+                        <input className="input" type="number" min="0" step="0.01" value={form.discountedPrice} onChange={setField('discountedPrice')} placeholder="Discounted price" style={{ marginTop: '0.35rem' }} />
+                      </td>
+                      <td style={{ whiteSpace: 'nowrap' }}>
+                        <div style={{ display: 'flex', flexDirection: 'column', gap: '0.35rem' }}>
+                          <button className="btn btn-inline" type="button" onClick={() => saveService(s.serviceId)}>Save</button>
+                          <button className="btn btn-secondary btn-inline" type="button" onClick={() => setEditingId(null)}>Cancel</button>
+                        </div>
+                      </td>
+                    </tr>
+                  ) : (
+                    <tr key={s.serviceId}>
+                      <td><strong>{s.name}</strong></td>
+                      <td>{s.doctorName || <span className="card-subtitle">—</span>}</td>
+                      <td>${s.price}</td>
+                      <td>
+                        {s.promoLabel && s.discountedPrice ? (
+                          <span><span className="status open">{s.promoLabel}</span> ${s.discountedPrice}</span>
+                        ) : (
+                          <span className="card-subtitle">—</span>
+                        )}
+                      </td>
+                      <td>
+                        <button className="btn btn-secondary btn-inline" type="button" onClick={() => startEdit(s)}>Edit</button>
+                      </td>
+                    </tr>
+                  )
+                )}
+              </tbody>
+            </table>
+          </div>
+        )}
       </div>
 
       <div className="card section" id="analytics" style={{ maxWidth: 'none' }}>

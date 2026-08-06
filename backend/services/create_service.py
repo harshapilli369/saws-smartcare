@@ -29,18 +29,33 @@ def lambda_handler(event, context):
         description = validate_length(body['description'], 'description', max_len=2000)
         duration = validate_positive_number(body['durationMinutes'], 'durationMinutes')
         price = validate_positive_number(body['price'], 'price')
+
+        item = {
+            'serviceId': new_service_id(),
+            'name': name,
+            'type': service_type,
+            'description': description,
+            'durationMinutes': int(duration),
+            'price': price,
+            'active': True,
+        }
+        # Optional doctor/specialist and promotional-package fields -- stored
+        # only when supplied so existing catalog behaviour is unchanged.
+        _apply_optional_fields(item, body, price)
     except ValidationError as exc:
         return response(400, exc.message)
 
-    service_id = new_service_id()
-    services_table.put_item(Item={
-        'serviceId': service_id,
-        'name': name,
-        'type': service_type,
-        'description': description,
-        'durationMinutes': int(duration),
-        'price': price,
-        'active': True,
-    })
+    services_table.put_item(Item=item)
+    return response(201, 'Service created', {'serviceId': item['serviceId']})
 
-    return response(201, 'Service created', {'serviceId': service_id})
+
+def _apply_optional_fields(item, body, price):
+    if body.get('doctorName'):
+        item['doctorName'] = validate_length(body['doctorName'], 'doctorName')
+    if body.get('promoLabel'):
+        item['promoLabel'] = validate_length(body['promoLabel'], 'promoLabel')
+    if body.get('discountedPrice') not in (None, ''):
+        discounted = validate_positive_number(body['discountedPrice'], 'discountedPrice')
+        if discounted >= price:
+            raise ValidationError('discountedPrice must be less than price')
+        item['discountedPrice'] = discounted

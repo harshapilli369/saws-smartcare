@@ -55,6 +55,8 @@ export const appointmentAPI = {
 export const servicesAPI = {
   getAll: () => api.get('/services').then((res) => res.data),
   getById: (serviceId) => api.get(`/services/${serviceId}`).then((res) => res.data),
+  create: (data) => api.post('/services', data).then((res) => res.data),
+  update: (serviceId, data) => api.put(`/services/${serviceId}`, data).then((res) => res.data),
 };
 
 export const feedbackAPI = {
