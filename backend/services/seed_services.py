@@ -18,6 +18,7 @@ SERVICES = [
         'description': 'A general wellness checkup with one of our coordinators.',
         'durationMinutes': 30,
         'price': 50,
+        'doctorName': 'Dr. Sarah Chen',
     },
     {
         'name': 'Physiotherapy Session',
@@ -25,6 +26,9 @@ SERVICES = [
         'description': 'One-on-one physiotherapy for mobility and recovery.',
         'durationMinutes': 45,
         'price': 75,
+        'doctorName': 'Dr. Michael Osei',
+        'promoLabel': 'Bundle: 3 sessions',
+        'discountedPrice': 60,
     },
     {
         'name': 'Wellness & Nutrition Session',
@@ -32,6 +36,9 @@ SERVICES = [
         'description': 'Guidance on nutrition, sleep, and general wellness habits.',
         'durationMinutes': 45,
         'price': 65,
+        'doctorName': 'Dr. Priya Nair',
+        'promoLabel': 'New patient offer',
+        'discountedPrice': 50,
     },
     {
         'name': 'Mental Health Check-in',
@@ -39,6 +46,7 @@ SERVICES = [
         'description': 'A confidential session focused on mental wellbeing.',
         'durationMinutes': 60,
         'price': 90,
+        'doctorName': 'Dr. James Whitfield',
     },
 ]
 
