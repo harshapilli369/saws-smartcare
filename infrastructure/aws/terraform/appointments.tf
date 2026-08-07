@@ -1,27 +1,26 @@
 # Appointments module: the booking/approval Lambdas, their HTTP API, and the
-# cross-cloud mirror (DynamoDB Stream -> Lambda -> GCP Firestore). Split into
-# its own file to keep this module's resources isolated from other members'
-# (same pattern as auth.tf). The DynamoDB tables themselves live in
-# dynamodb.tf (owned by the foundations module); this file only adds the
-# stream-consuming side.
+# cross-cloud mirror (DynamoDB Stream -> Lambda -> S3 CSV -> GCP Cloud Function
+# -> Firestore). Split into its own file to keep this module's resources
+# isolated from other members' (same pattern as auth.tf). The DynamoDB tables
+# themselves live in dynamodb.tf (owned by the foundations module); this file
+# only adds the stream-consuming side.
+#
+# The mirror reuses the keyless S3-presigned pattern proven by the feedback
+# mirror (feedback_export.tf): Workload Identity Federation pool creation is
+# blocked by org policy on the GCP project, so instead of a standing cross-
+# cloud credential the Lambda exports each appointment to S3 and hands the GCP
+# side a short-lived presigned URL to fetch.
 
-variable "gcp_project_id" {
-  description = "GCP project the cross-cloud appointment mirror writes to (e.g. myserverlessproject-501820)."
+variable "gcp_appointments_mirror_url" {
+  description = "HTTPS URL of the GCP appointments-mirror Cloud Function (terraform output appointments_mirror_url from infrastructure/gcp/terraform). Leave empty to deploy the mirror Lambda without an active GCP notify step -- exports still land in S3."
   type        = string
   default     = ""
 }
 
-# Not secret -- this is the structural config (audience, STS/impersonation
-# endpoints) produced by `gcloud iam workload-identity-pools
-# create-cred-config --aws`, not a credential. The real secret material is
-# this Lambda's own AWS execution-role creds, which never leave AWS. Key
-# creation is blocked by an org policy on the target GCP project
-# (constraints/iam.disableServiceAccountKeyCreation, not overridable by the
-# project owner), which is why this uses Workload Identity Federation
-# instead of a downloadable service-account key.
-variable "gcp_workload_identity_config" {
-  description = "AWS Workload Identity Federation credential config JSON (from `gcloud iam workload-identity-pools create-cred-config --aws`) for the cross-cloud appointment mirror Lambda. Leave empty to deploy everything except an active mirror."
+variable "gcp_appointments_mirror_shared_secret" {
+  description = "Shared secret sent as the X-Export-Token header to the GCP appointments-mirror function (must match that function's shared-secret tfvar). Leave empty to send unauthenticated requests."
   type        = string
+  sensitive   = true
   default     = ""
 }
 
@@ -43,8 +42,9 @@ locals {
   }
 
   mirror_lambda_env = merge(local.appointments_lambda_env, {
-    GCP_PROJECT_ID               = var.gcp_project_id
-    GCP_WORKLOAD_IDENTITY_CONFIG = var.gcp_workload_identity_config
+    APPOINTMENTS_EXPORT_BUCKET = aws_s3_bucket.appointments_export.bucket
+    GCP_MIRROR_FUNCTION_URL    = var.gcp_appointments_mirror_url
+    GCP_MIRROR_SHARED_SECRET   = var.gcp_appointments_mirror_shared_secret
   })
 
   appointments_handlers = {
@@ -74,36 +74,26 @@ resource "aws_lambda_function" "appointments" {
   }
 }
 
-# ── Cross-cloud mirror: GCP Firestore dependency layer ──────────────────────────
-# google-cloud-firestore isn't in the Lambda Python runtime, and this only
-# needs to be attached to one function, so it's packaged as its own layer
-# rather than bundled into every appointments Lambda. Built with
-# --platform/--only-binary so the layer contains Linux wheels regardless of
-# which OS runs `terraform apply` (grpcio, a transitive dependency, ships
-# platform-specific binaries).
-resource "null_resource" "firestore_layer_deps" {
-  triggers = {
-    requirements_hash = filesha256("${path.module}/firestore-layer-requirements.txt")
-  }
-
-  provisioner "local-exec" {
-    working_dir = path.module
-    command     = "pip install -r firestore-layer-requirements.txt --platform manylinux2014_x86_64 --implementation cp --python-version 3.12 --only-binary=:all: --target build/firestore-layer/python --upgrade"
-  }
+# ── Cross-cloud mirror: S3 export bucket ────────────────────────────────────────
+# The mirror Lambda writes each appointment here as a CSV and hands the GCP
+# Cloud Function a short-lived presigned URL to fetch it. Same keyless hand-off
+# as feedback_export.tf. Objects are read once shortly after being written, so
+# they expire after a day.
+resource "aws_s3_bucket" "appointments_export" {
+  bucket = "saws-appointments-export-${var.environment}-${data.aws_caller_identity.current.account_id}"
 }
 
-data "archive_file" "firestore_layer" {
-  type        = "zip"
-  source_dir  = "${path.module}/build/firestore-layer"
-  output_path = "${path.module}/build/firestore-layer.zip"
-  depends_on  = [null_resource.firestore_layer_deps]
-}
+resource "aws_s3_bucket_lifecycle_configuration" "appointments_export" {
+  bucket = aws_s3_bucket.appointments_export.id
 
-resource "aws_lambda_layer_version" "firestore" {
-  layer_name          = "saws-firestore-deps-${var.environment}"
-  filename            = data.archive_file.firestore_layer.output_path
-  source_code_hash    = data.archive_file.firestore_layer.output_base64sha256
-  compatible_runtimes = ["python3.12"]
+  rule {
+    id     = "expire-exports"
+    status = "Enabled"
+    filter {}
+    expiration {
+      days = 1
+    }
+  }
 }
 
 resource "aws_lambda_function" "mirror_to_firestore" {
@@ -111,14 +101,11 @@ resource "aws_lambda_function" "mirror_to_firestore" {
   role          = data.aws_iam_role.lab_role.arn
   handler       = "mirror_to_firestore.lambda_handler"
   runtime       = "python3.12"
-  # Longer than the other appointment Lambdas: the WIF credential exchange
-  # is a multi-hop chain (AWS STS -> Google STS -> SA impersonation ->
-  # Firestore), which 10s wasn't enough for, especially on a cold start
-  # loading the ~30MB Firestore/grpc layer.
-  timeout          = 30
+  # boto3 (S3 client) ships in the Python 3.12 runtime, so no dependency layer
+  # is needed -- unlike the previous WIF/Firestore-direct version.
+  timeout          = 15
   filename         = data.archive_file.appointments_lambdas.output_path
   source_code_hash = data.archive_file.appointments_lambdas.output_base64sha256
-  layers           = [aws_lambda_layer_version.firestore.arn]
 
   environment {
     variables = local.mirror_lambda_env
