@@ -38,6 +38,7 @@ locals {
   appointments_lambda_env = {
     APPOINTMENTS_TABLE_NAME     = aws_dynamodb_table.appointments.name
     APPOINTMENT_LOGS_TABLE_NAME = aws_dynamodb_table.appointment_logs.name
+    SERVICES_TABLE_NAME         = aws_dynamodb_table.services.name
     NOTIFICATIONS_QUEUE_URL     = aws_sqs_queue.appointments.url
   }
 

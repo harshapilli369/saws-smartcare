@@ -1,13 +1,15 @@
 import uuid
 
 from appointments_common import (
+    AuthorizationError,
     ValidationError,
     appointments_table,
     enqueue_notification,
-    get_username,
+    get_service_or_none,
     now_iso,
     parse_json_body,
     require,
+    require_patient,
     response,
     validate_date,
     validate_length,
@@ -19,9 +21,10 @@ REQUIRED_FIELDS = ['serviceId', 'date', 'time']
 
 
 def lambda_handler(event, context):
-    username = get_username(event)
-    if not username:
-        return response(401, 'Missing or invalid authorization')
+    try:
+        username = require_patient(event)
+    except AuthorizationError as exc:
+        return response(exc.status, exc.message)
 
     try:
         body = parse_json_body(event)
@@ -31,6 +34,9 @@ def lambda_handler(event, context):
         appt_time = validate_time(body['time'])
     except ValidationError as exc:
         return response(400, exc.message)
+
+    if get_service_or_none(service_id) is None:
+        return response(400, f'Service {service_id} does not exist')
 
     appointment_id = uuid.uuid4().hex[:8].upper()
     timestamp = now_iso()
