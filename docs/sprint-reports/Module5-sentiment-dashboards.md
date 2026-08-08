@@ -3,6 +3,43 @@
 
 **Services researched:** AWS Comprehend, Google Natural Language API, Looker Studio, Amazon QuickSight, BigQuery (supporting service)
 
+> **Sprint 4 bug fix (2026-08-06):** a Sprint 4 bug report flagged that
+> sentiment analysis had never produced a single result on any feedback,
+> ever — no score, magnitude, or label on any entry going back weeks,
+> including a fresh test submission. Investigated against the team's shared
+> AWS account (`992138250317`, confirmed canonical — its `auth_api_endpoint`
+> Terraform output matches the URL already hardcoded in `frontend/.env`) and
+> found the actual root cause: **the entire feedback/analytics module (and
+> appointments, and the mirror Lambda) had never been deployed to that
+> account at all.** `terraform state list` showed only auth + frontend +
+> a bare notifications topic — 46 resources total, none of them
+> `analyze_sentiment`, `feedback`, or `appointments`. Not a code bug; the
+> module was simply never applied.
+>
+> Fix: created a real, API-restricted Google Natural Language API key on the
+> shared GCP project (`serverless-project-501905`, `language.googleapis.com`
+> only) and ran `terraform apply` for the full config —
+> **83 resources added, 8 changed in-place (non-destructive), 1 destroyed**
+> (a documented dead-code cleanup from the Sprint 1 SNS/SQS scaffold,
+> unrelated to this fix and confirmed safe via the plan output before
+> applying). No code changes were needed in `analyze_sentiment.py` — the
+> logic was already correct once it was actually running.
+>
+> Verified live, not just deployed: inserted a real feedback row directly
+> into `saws-feedback-dev` and confirmed the DynamoDB Stream → Lambda →
+> Google Natural Language API pipeline scored it within seconds
+> (`sentimentLabel: POSITIVE`, `sentimentScore: 0.9`,
+> `sentimentMagnitude: 0.9`), confirmed independently via CloudWatch logs
+> (`Scored feedback sentiment-test-...: POSITIVE (0.9)`). Test row deleted
+> afterward. Checked for pre-existing feedback needing a sentiment backfill —
+> table was empty before this deploy, so none was needed; whatever feedback
+> the original bug report tested against must have been in a different,
+> non-canonical environment.
+>
+> Side effect worth flagging: this same `apply` also stood up appointments,
+> the AWS→Firestore mirror, and notifications for the first time in this
+> account — likely relevant to other Sprint 4 bug items beyond this module.
+
 ---
 
 ## 1. Feedback Sentiment Analysis
