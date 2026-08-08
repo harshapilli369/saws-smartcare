@@ -104,3 +104,113 @@ other's `terraform.tfvars` — apply in this order:
 Both mirror Lambdas deploy fine with these left blank (default `""`) — they just skip the GCP
 notify/write step and log why, rather than failing. See `feedback_export.tf` /
 `appointments.tf`.
+
+## Frontend Deployment (Cloud Run)
+
+The React frontend runs as a container on Cloud Run (`saws-frontend-dev`, `us-central1`).
+Merging to `develop` is **not** enough on its own — the image has to be rebuilt and a new
+revision created.
+
+### Automatic (preferred)
+
+`.gitlab-ci.yml`'s `deploy-frontend-cloudrun` job runs on every merge to `develop`: it builds
+through Cloud Build (`frontend/cloudbuild.yaml`) and deploys the result. Nothing to run by hand.
+
+It builds via Cloud Build rather than Docker on the runner because Docker-in-Docker needs a
+privileged runner, which shared runners generally don't allow.
+
+#### One-time setup
+
+Someone with GCP IAM access and GitLab maintainer rights does this once:
+
+```bash
+PROJECT=serverless-project-501905
+SA_EMAIL=saws-ci-deployer@$PROJECT.iam.gserviceaccount.com
+
+gcloud iam service-accounts create saws-ci-deployer \
+  --display-name "GitLab CI frontend deployer" --project $PROJECT
+
+for ROLE in roles/run.admin roles/cloudbuild.builds.editor roles/storage.admin \
+            roles/artifactregistry.writer roles/iam.serviceAccountUser roles/logging.viewer; do
+  gcloud projects add-iam-policy-binding $PROJECT \
+    --member="serviceAccount:$SA_EMAIL" --role="$ROLE" --condition=None
+done
+
+gcloud iam service-accounts keys create gcp-ci-key.json --iam-account=$SA_EMAIL
+```
+
+Then in GitLab → **Settings → CI/CD → Variables**, add:
+
+| Variable | Value | Flags |
+|---|---|---|
+| `GCP_SA_KEY` | full contents of `gcp-ci-key.json` | Protected, **File** type |
+| `GCP_PROJECT_ID` | `serverless-project-501905` | Protected |
+| `REACT_APP_AUTH_API_URL` | auth API Gateway endpoint | Protected |
+| `REACT_APP_APPOINTMENTS_API_URL` | appointments API Gateway endpoint | Protected |
+| `REACT_APP_PUBLISH_CONCERN_URL` | `publish_concern_url` output | Protected |
+| `REACT_APP_POST_REPLY_URL` | `post_reply_url` output | Protected |
+| `REACT_APP_DF_AGENT_ID` | Dialogflow Messenger agent id (may be blank) | Protected |
+| `REACT_APP_GCP_PROJECT_ID` | `serverless-project-501905` | Protected |
+| `REACT_APP_FIREBASE_API_KEY` | Firebase browser key | Protected, Masked |
+| `REACT_APP_LOOKER_REPORT_URL` | Looker Studio `/embed/` URL | Protected |
+
+Then **delete `gcp-ci-key.json` locally** — it is a long-lived credential and is already
+gitignored, but it shouldn't sit on anyone's disk.
+
+Every `REACT_APP_*` value is required because Create React App inlines them into the JS bundle
+at build time (`frontend/Dockerfile`); they are not runtime env vars, and `.dockerignore` keeps
+`.env` files out of the build context. A missing one still builds and deploys cleanly and then
+fails every API call in production — so `cloudbuild.yaml` checks for them up front and fails the
+build instead. `REACT_APP_DF_AGENT_ID` and `REACT_APP_POST_REPLY_URL` are the two allowed to be
+blank; both features feature-detect and render nothing when unset.
+
+### Manual deploy (fallback)
+
+```bash
+cd frontend
+set -a; source .env; set +a          # or export each REACT_APP_* by hand
+TAG=$(git rev-parse --short HEAD)
+IMG=gcr.io/serverless-project-501905/saws-frontend
+
+docker build \
+  --build-arg REACT_APP_AUTH_API_URL="$REACT_APP_AUTH_API_URL" \
+  --build-arg REACT_APP_APPOINTMENTS_API_URL="$REACT_APP_APPOINTMENTS_API_URL" \
+  --build-arg REACT_APP_PUBLISH_CONCERN_URL="$REACT_APP_PUBLISH_CONCERN_URL" \
+  --build-arg REACT_APP_POST_REPLY_URL="$REACT_APP_POST_REPLY_URL" \
+  --build-arg REACT_APP_DF_AGENT_ID="$REACT_APP_DF_AGENT_ID" \
+  --build-arg REACT_APP_GCP_PROJECT_ID="$REACT_APP_GCP_PROJECT_ID" \
+  --build-arg REACT_APP_FIREBASE_API_KEY="$REACT_APP_FIREBASE_API_KEY" \
+  --build-arg REACT_APP_LOOKER_REPORT_URL="$REACT_APP_LOOKER_REPORT_URL" \
+  -t "$IMG:$TAG" -t "$IMG:latest" .
+
+docker push "$IMG:$TAG" && docker push "$IMG:latest"
+gcloud run deploy saws-frontend-dev --image "$IMG:$TAG" --region us-central1
+```
+
+### Why the SHA tag matters
+
+Deploy by immutable commit-SHA tag, never `:latest` alone. Cloud Run resolves a tag to a digest
+when it creates a revision and pins the revision to that digest permanently, so re-pushing
+`:latest` leaves the running revision serving the old image — and `terraform apply` doesn't
+rescue it either, because it diffs the unchanged tag *string*, finds no drift, and creates no
+revision. Build, push and apply all report success while production stays stale. This is why the
+frontend service carries `ignore_changes` on its image in
+`infrastructure/gcp/terraform/main.tf`: Terraform owns the service, the deploy owns the image.
+
+### Verifying a deploy
+
+```bash
+gcloud run services describe saws-frontend-dev --region us-central1 \
+  --format="value(status.url, status.latestReadyRevisionName)"
+```
+
+Then load `<url>/feedback` **directly** and refresh — a 200 rather than a 404 confirms the newer
+image is live, since the nginx SPA fallback only exists in the current `Dockerfile`. To be
+certain, fetch the served bundle and grep it for a string you just changed.
+
+Rollback is instant — old revisions are retained:
+
+```bash
+gcloud run services update-traffic saws-frontend-dev \
+  --to-revisions <older-revision>=100 --region us-central1
+```

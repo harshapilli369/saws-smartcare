@@ -24,6 +24,8 @@ aws-exports.js
 # GCP credentials
 *credentials*.json
 *service-account*.json
+# CI deployer key downloaded during setup.md's one-time Cloud Run setup
+*-key.json
 
 # Terraform state
 **/.terraform/
