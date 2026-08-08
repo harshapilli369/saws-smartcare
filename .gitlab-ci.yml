@@ -134,8 +134,57 @@ deploy-gcp-infra:
 
 deploy-frontend-cloudrun:
   stage: deploy-gcp
-  image: python:3.11-slim
+  image: google/cloud-sdk:alpine
+  # Builds via Cloud Build rather than Docker on the runner — Docker-in-Docker
+  # needs a privileged runner, which shared runners generally don't allow. This
+  # job only needs the gcloud CLI.
+  #
+  # Runs on develop (the integration branch the team deploys from, per
+  # docs/architecture/setup.md "Integration Environment"), not main.
+  # Keyless auth via Workload Identity Federation. Dal's org policy
+  # (constraints/iam.disableServiceAccountKeyCreation) blocks service account
+  # key creation outright, so there is no key to store — GitLab mints a
+  # short-lived OIDC token per job and GCP exchanges it for credentials.
+  # The provider only trusts tokens whose project_path is this repo.
+  id_tokens:
+    GITLAB_OIDC_TOKEN:
+      aud: https://iam.googleapis.com/projects/5543570102/locations/global/workloadIdentityPools/gitlab-pool/providers/gitlab-provider
   script:
-    - echo "Cloud Run deploy placeholder - will deploy React container in Sprint 3"
+    # gitlab-wif-config.json holds no secrets — just the pool/provider audience
+    # and which service account to impersonate — so it lives in the repo.
+    - echo "$GITLAB_OIDC_TOKEN" > /tmp/gitlab-oidc-token
+    - gcloud auth login --cred-file="$CI_PROJECT_DIR/infrastructure/gcp/gitlab-wif-config.json"
+    - gcloud config set project "$GCP_PROJECT_ID"
+    - gcloud auth list
+    - cd frontend
+    # Built up one key at a time rather than as a single backslash-continued
+    # string: inside double quotes bash strips the backslash and newline but
+    # keeps the next line's indentation, which would embed spaces after every
+    # comma and make gcloud reject the substitution keys.
+    - |
+      SUBS="_TAG=${CI_COMMIT_SHORT_SHA}"
+      SUBS="${SUBS},_AUTH_API_URL=${REACT_APP_AUTH_API_URL}"
+      SUBS="${SUBS},_APPOINTMENTS_API_URL=${REACT_APP_APPOINTMENTS_API_URL}"
+      SUBS="${SUBS},_PUBLISH_CONCERN_URL=${REACT_APP_PUBLISH_CONCERN_URL}"
+      SUBS="${SUBS},_POST_REPLY_URL=${REACT_APP_POST_REPLY_URL}"
+      SUBS="${SUBS},_DF_AGENT_ID=${REACT_APP_DF_AGENT_ID}"
+      SUBS="${SUBS},_GCP_PROJECT_ID=${REACT_APP_GCP_PROJECT_ID}"
+      SUBS="${SUBS},_FIREBASE_API_KEY=${REACT_APP_FIREBASE_API_KEY}"
+      SUBS="${SUBS},_LOOKER_REPORT_URL=${REACT_APP_LOOKER_REPORT_URL}"
+      gcloud builds submit --config cloudbuild.yaml --substitutions="$SUBS" .
+    # Deploying by immutable commit-SHA tag is what actually creates a new
+    # revision. Cloud Run pins a revision to the digest a tag resolved to when
+    # it was created, so re-pushing :latest alone never rolls anything out —
+    # see the lifecycle block in infrastructure/gcp/terraform/main.tf.
+    - |
+      gcloud run deploy saws-frontend-dev \
+        --image "gcr.io/${GCP_PROJECT_ID}/saws-frontend:${CI_COMMIT_SHORT_SHA}" \
+        --region "$GCP_REGION"
+    - gcloud run services describe saws-frontend-dev --region "$GCP_REGION" --format="value(status.url)"
+  after_script:
+    - rm -f /tmp/gitlab-oidc-token
+  environment:
+    name: dev
+    url: https://saws-frontend-dev-5543570102.us-central1.run.app
   only:
-    - main
+    - develop

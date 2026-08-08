@@ -24,6 +24,9 @@ aws-exports.js
 # GCP credentials
 *credentials*.json
 *service-account*.json
+# Belt-and-braces: CI auth is keyless (Workload Identity Federation) and the Dal
+# org policy blocks key creation anyway, but don't let a key from elsewhere slip in.
+*-key.json
 
 # Terraform state
 **/.terraform/
