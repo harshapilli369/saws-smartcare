@@ -191,6 +191,17 @@ fails every API call in production — so `cloudbuild.yaml` checks for them up f
 build instead. `REACT_APP_DF_AGENT_ID` and `REACT_APP_POST_REPLY_URL` are the two allowed to be
 blank; both features feature-detect and render nothing when unset.
 
+**The AWS endpoints expire.** They come from a Learner Lab, so the API Gateway ids change
+whenever that lab session rotates — the deployed frontend keeps pointing at the old ones and
+every services/feedback call 404s, with no visible error beyond empty pages. `cloudbuild.yaml`'s
+`check-api-endpoints` step probes `/services` and `/auth/me` before building and fails the job
+with a clear message rather than shipping a broken site, but recovering still means getting the
+current URLs from the AWS module owner, updating `REACT_APP_AUTH_API_URL` /
+`REACT_APP_APPOINTMENTS_API_URL` in the CI variables, and retrying the job.
+
+Because of this, re-run the deploy and check the live site shortly **before** any demo or
+recording — don't rely on a build from days earlier.
+
 ### Manual deploy (fallback)
 
 ```bash
