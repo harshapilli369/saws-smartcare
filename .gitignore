@@ -67,3 +67,6 @@ tfplan
 
 # gcloud functions deploy auto-generates this per-directory on first deploy
 .gcloudignore
+
+# Pytest
+.pytest_cache/

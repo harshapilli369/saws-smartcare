@@ -1,56 +1,71 @@
+import csv
+import io
 import json
 import os
+import urllib.error
+import urllib.request
 
+import boto3
 from boto3.dynamodb.types import TypeDeserializer
 
-# google-cloud-firestore only ships in this Lambda's dedicated layer (see
-# appointments.tf), so the import is deferred into _get_firestore_client
-# rather than done at module load time -- that keeps this file importable
-# (e.g. for local pytest runs) on machines/CI images that don't have the
-# package installed, since nothing else in this module needs it.
+# Cross-cloud appointments mirror, AWS half. GCP can't read DynamoDB directly,
+# so this Lambda exports each new/updated appointment to S3 as a CSV object and
+# hands the GCP side a short-lived presigned URL rather than a standing
+# cross-cloud credential. The GCP appointments-mirror Cloud Function
+# (infrastructure/gcp/terraform/appointments_mirror.tf) fetches that URL and
+# writes the row into Firestore's `appointments` collection, where the chatbot
+# reads it for appointment lookups.
+#
+# This replaces the earlier Workload Identity Federation approach: WIF pool
+# creation is blocked by org policy on the GCP project, so the appointments
+# mirror now reuses the same keyless S3-presigned pattern already proven by the
+# feedback mirror (backend/feedback/export_feedback_csv.py). See
+# architectural_decisions.md §4.
+#
+# Triggered by the saws-appointments DynamoDB Stream (appointments.tf).
 
 _deserializer = TypeDeserializer()
-_db = None
+_s3 = boto3.client('s3')
 
-FIRESTORE_COLLECTION = 'appointments'
-
-# No static service-account key: the GCP project this Lambda talks to has an
-# org policy (constraints/iam.disableServiceAccountKeyCreation) that blocks
-# key creation entirely, even for the project owner. Auth instead via
-# Workload Identity Federation -- this Lambda's own AWS execution-role
-# credentials (already in the environment courtesy of the Lambda runtime)
-# are exchanged for a short-lived GCP token that impersonates the
-# saws-appointments-mirror service account. GCP_WORKLOAD_IDENTITY_CONFIG is
-# not secret (it's just endpoint/audience metadata, the same file
-# `gcloud iam workload-identity-pools create-cred-config` produces) -- the
-# actual secret material stays AWS-side as Lambda's own temporary creds.
-
-
-def _get_firestore_client():
-    import google.auth
-    from google.cloud import firestore
-
-    config_json = os.environ['GCP_WORKLOAD_IDENTITY_CONFIG']
-    credentials, _ = google.auth.load_credentials_from_dict(json.loads(config_json))
-    return firestore.Client(credentials=credentials, project=os.environ['GCP_PROJECT_ID'])
+CSV_FIELDS = ['refCode', 'date', 'service', 'status']
+PRESIGN_TTL_SECONDS = 600
 
 
 def _deserialize_image(image):
     return {key: _deserializer.deserialize(value) for key, value in image.items()}
 
 
+def _to_str(value):
+    return '' if value is None else str(value)
+
+
+def _notify_gcp(appointment_id, csv_url):
+    endpoint = os.environ.get('GCP_MIRROR_FUNCTION_URL')
+    if not endpoint:
+        # Mirror function not deployed/configured yet -- the CSV is still
+        # safely in S3, just nothing has told GCP to come get it.
+        print('GCP_MIRROR_FUNCTION_URL not set, skipping GCP notify')
+        return
+
+    body = json.dumps({'appointmentId': appointment_id, 'csvUrl': csv_url}).encode('utf-8')
+    headers = {'Content-Type': 'application/json'}
+    secret = os.environ.get('GCP_MIRROR_SHARED_SECRET')
+    if secret:
+        headers['X-Export-Token'] = secret
+
+    req = urllib.request.Request(endpoint, data=body, headers=headers, method='POST')
+    try:
+        with urllib.request.urlopen(req, timeout=10) as resp:
+            resp.read()
+    except (urllib.error.HTTPError, urllib.error.URLError) as e:
+        # The export already landed in S3 -- a failed/unreachable GCP notify
+        # shouldn't fail the whole stream batch and block later records.
+        print(f'GCP mirror notify failed for {appointment_id}: {e}')
+
+
 def lambda_handler(event, context):
-    global _db
-
-    if not os.environ.get('GCP_WORKLOAD_IDENTITY_CONFIG'):
-        # Mirror not configured yet (e.g. GCP project/WIF not provisioned) --
-        # skip rather than raise, since an unhandled exception here blocks
-        # the DynamoDB Stream shard from making progress on later records.
-        print('GCP_WORKLOAD_IDENTITY_CONFIG not set, skipping Firestore mirror')
-        return {'statusCode': 200}
-
-    if _db is None:
-        _db = _get_firestore_client()
+    bucket = os.environ.get('APPOINTMENTS_EXPORT_BUCKET')
+    exported = 0
 
     for record in event.get('Records', []):
         if record.get('eventName') == 'REMOVE':
@@ -65,11 +80,29 @@ def lambda_handler(event, context):
         if not appointment_id:
             continue
 
-        _db.collection(FIRESTORE_COLLECTION).document(appointment_id).set({
+        if not bucket:
+            print('APPOINTMENTS_EXPORT_BUCKET not set, skipping appointments export')
+            continue
+
+        row = {
             'refCode': appointment_id,
             'date': item.get('date'),
             'service': item.get('serviceId'),
             'status': item.get('status'),
-        }, merge=True)
+        }
 
-    return {'statusCode': 200}
+        buf = io.StringIO()
+        writer = csv.DictWriter(buf, fieldnames=CSV_FIELDS)
+        writer.writeheader()
+        writer.writerow({field: _to_str(row.get(field)) for field in CSV_FIELDS})
+
+        key = f'appointments/{appointment_id}.csv'
+        _s3.put_object(Bucket=bucket, Key=key, Body=buf.getvalue().encode('utf-8'), ContentType='text/csv')
+
+        csv_url = _s3.generate_presigned_url(
+            'get_object', Params={'Bucket': bucket, 'Key': key}, ExpiresIn=PRESIGN_TTL_SECONDS,
+        )
+        _notify_gcp(appointment_id, csv_url)
+        exported += 1
+
+    return {'exported': exported}

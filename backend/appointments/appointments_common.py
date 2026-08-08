@@ -11,9 +11,11 @@ sqs = boto3.client('sqs')
 
 appointments_table = dynamodb.Table(os.environ.get('APPOINTMENTS_TABLE_NAME', 'saws-appointments-dev'))
 appointment_logs_table = dynamodb.Table(os.environ.get('APPOINTMENT_LOGS_TABLE_NAME', 'saws-appointment-logs-dev'))
+services_table = dynamodb.Table(os.environ.get('SERVICES_TABLE_NAME', 'saws-services-dev'))
 NOTIFICATIONS_QUEUE_URL = os.environ.get('NOTIFICATIONS_QUEUE_URL', '')
 
 COORDINATOR_GROUP = 'Coordinators'
+PATIENT_GROUP = 'Patients'
 
 # Cap free-text fields so a request can't push oversized values into DynamoDB
 # or logs. Generous for legitimate input, small enough to blunt abuse.
@@ -117,6 +119,10 @@ def is_coordinator(event):
     return COORDINATOR_GROUP in get_roles(event)
 
 
+def is_patient(event):
+    return PATIENT_GROUP in get_roles(event)
+
+
 class AuthorizationError(Exception):
     """Raised when the caller's token is missing (401) or lacks the required
     role (403). Handlers catch this and map it straight to a response, so role
@@ -148,6 +154,16 @@ def require_coordinator(event):
     return username
 
 
+def require_patient(event):
+    """Return the caller's username, or raise 403 if they are not a Patient.
+    Booking is patient-only; the UI hiding the page from Coordinators is never
+    trusted, so the endpoint enforces the role itself."""
+    username = require_authenticated(event)
+    if not is_patient(event):
+        raise AuthorizationError(403, 'Patient role required')
+    return username
+
+
 def now_iso():
     return datetime.now(timezone.utc).isoformat()
 
@@ -160,6 +176,12 @@ def get_appointment_or_none(appointment_id):
     if not appointment_id:
         return None
     return appointments_table.get_item(Key={'appointmentId': appointment_id}).get('Item')
+
+
+def get_service_or_none(service_id):
+    if not service_id:
+        return None
+    return services_table.get_item(Key={'serviceId': service_id}).get('Item')
 
 
 def write_log(appointment_id, action, performed_by, details=''):
