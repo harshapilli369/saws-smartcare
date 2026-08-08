@@ -119,13 +119,27 @@ through Cloud Build (`frontend/cloudbuild.yaml`) and deploys the result. Nothing
 It builds via Cloud Build rather than Docker on the runner because Docker-in-Docker needs a
 privileged runner, which shared runners generally don't allow.
 
-#### One-time setup
+#### Authentication: Workload Identity Federation (keyless)
 
-Someone with GCP IAM access and GitLab maintainer rights does this once:
+There is **no service account key**, and don't try to make one — the Dal organization this
+project sits under enforces `constraints/iam.disableServiceAccountKeyCreation`, so
+`gcloud iam service-accounts keys create` fails with `FAILED_PRECONDITION`.
+
+Instead GitLab mints a short-lived OIDC token for each job and GCP exchanges it for
+credentials. Nothing long-lived is stored anywhere. This works because `git.cs.dal.ca` serves a
+publicly reachable OIDC discovery document, so Google can fetch its signing keys to validate the
+token.
+
+`infrastructure/gcp/gitlab-wif-config.json` is committed deliberately — it contains only the
+pool/provider audience and which service account to impersonate, no credentials.
+
+The GCP side is already provisioned. For reference, it was created with:
 
 ```bash
 PROJECT=serverless-project-501905
+PROJECT_NUM=5543570102
 SA_EMAIL=saws-ci-deployer@$PROJECT.iam.gserviceaccount.com
+REPO=hpilli/csci5410-smartcare-appointment-and-wellness
 
 gcloud iam service-accounts create saws-ci-deployer \
   --display-name "GitLab CI frontend deployer" --project $PROJECT
@@ -136,14 +150,30 @@ for ROLE in roles/run.admin roles/cloudbuild.builds.editor roles/storage.admin \
     --member="serviceAccount:$SA_EMAIL" --role="$ROLE" --condition=None
 done
 
-gcloud iam service-accounts keys create gcp-ci-key.json --iam-account=$SA_EMAIL
+gcloud services enable sts.googleapis.com --project $PROJECT
+
+gcloud iam workload-identity-pools create gitlab-pool \
+  --location=global --display-name="Dal GitLab CI" --project $PROJECT
+
+# The attribute-condition is the security boundary: without it any project on
+# git.cs.dal.ca could mint a token this provider would accept.
+gcloud iam workload-identity-pools providers create-oidc gitlab-provider \
+  --location=global --workload-identity-pool=gitlab-pool --project $PROJECT \
+  --issuer-uri="https://git.cs.dal.ca" \
+  --attribute-mapping="google.subject=assertion.sub,attribute.project_path=assertion.project_path,attribute.ref=assertion.ref,attribute.ref_type=assertion.ref_type" \
+  --attribute-condition="assertion.project_path=='$REPO'"
+
+gcloud iam service-accounts add-iam-policy-binding $SA_EMAIL --project $PROJECT \
+  --role=roles/iam.workloadIdentityUser \
+  --member="principalSet://iam.googleapis.com/projects/$PROJECT_NUM/locations/global/workloadIdentityPools/gitlab-pool/attribute.project_path/$REPO"
 ```
 
-Then in GitLab → **Settings → CI/CD → Variables**, add:
+#### GitLab CI/CD variables
+
+In GitLab → **Settings → CI/CD → Variables**, add:
 
 | Variable | Value | Flags |
 |---|---|---|
-| `GCP_SA_KEY` | full contents of `gcp-ci-key.json` | Protected, **File** type |
 | `GCP_PROJECT_ID` | `serverless-project-501905` | Protected |
 | `REACT_APP_AUTH_API_URL` | auth API Gateway endpoint | Protected |
 | `REACT_APP_APPOINTMENTS_API_URL` | appointments API Gateway endpoint | Protected |
@@ -153,9 +183,6 @@ Then in GitLab → **Settings → CI/CD → Variables**, add:
 | `REACT_APP_GCP_PROJECT_ID` | `serverless-project-501905` | Protected |
 | `REACT_APP_FIREBASE_API_KEY` | Firebase browser key | Protected, Masked |
 | `REACT_APP_LOOKER_REPORT_URL` | Looker Studio `/embed/` URL | Protected |
-
-Then **delete `gcp-ci-key.json` locally** — it is a long-lived credential and is already
-gitignored, but it shouldn't sit on anyone's disk.
 
 Every `REACT_APP_*` value is required because Create React App inlines them into the JS bundle
 at build time (`frontend/Dockerfile`); they are not runtime env vars, and `.dockerignore` keeps

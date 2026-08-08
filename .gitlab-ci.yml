@@ -141,10 +141,21 @@ deploy-frontend-cloudrun:
   #
   # Runs on develop (the integration branch the team deploys from, per
   # docs/architecture/setup.md "Integration Environment"), not main.
+  # Keyless auth via Workload Identity Federation. Dal's org policy
+  # (constraints/iam.disableServiceAccountKeyCreation) blocks service account
+  # key creation outright, so there is no key to store — GitLab mints a
+  # short-lived OIDC token per job and GCP exchanges it for credentials.
+  # The provider only trusts tokens whose project_path is this repo.
+  id_tokens:
+    GITLAB_OIDC_TOKEN:
+      aud: https://iam.googleapis.com/projects/5543570102/locations/global/workloadIdentityPools/gitlab-pool/providers/gitlab-provider
   script:
-    - echo "$GCP_SA_KEY" > /tmp/gcp-key.json
-    - gcloud auth activate-service-account --key-file=/tmp/gcp-key.json
+    # gitlab-wif-config.json holds no secrets — just the pool/provider audience
+    # and which service account to impersonate — so it lives in the repo.
+    - echo "$GITLAB_OIDC_TOKEN" > /tmp/gitlab-oidc-token
+    - gcloud auth login --cred-file="$CI_PROJECT_DIR/infrastructure/gcp/gitlab-wif-config.json"
     - gcloud config set project "$GCP_PROJECT_ID"
+    - gcloud auth list
     - cd frontend
     - |
       gcloud builds submit \
@@ -169,7 +180,7 @@ deploy-frontend-cloudrun:
         --region "$GCP_REGION"
     - gcloud run services describe saws-frontend-dev --region "$GCP_REGION" --format="value(status.url)"
   after_script:
-    - rm -f /tmp/gcp-key.json
+    - rm -f /tmp/gitlab-oidc-token
   environment:
     name: dev
     url: https://saws-frontend-dev-5543570102.us-central1.run.app
