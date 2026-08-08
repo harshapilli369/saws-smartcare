@@ -141,6 +141,29 @@ resource "google_cloud_run_v2_service" "frontend" {
       }
     }
   }
+
+  # Image rollouts happen out-of-band, via
+  #   gcloud run deploy saws-frontend-dev --image <repo>/saws-frontend:<git-sha>
+  # against an immutable git-SHA tag rather than the mutable :latest above.
+  #
+  # A mutable tag can't roll anything out on its own: Cloud Run resolves the tag
+  # to a digest when it creates a revision and pins the revision to that digest
+  # permanently, so re-pushing :latest leaves the running revision serving the
+  # old image. `terraform apply` doesn't rescue it either — it diffs the tag
+  # *string*, which is unchanged, so it reports no drift and creates no
+  # revision. Both steps report success and production stays stale. (This had
+  # already happened: revision 00008 served digest 159034332218 while :latest
+  # pointed at 00d7214b9481.)
+  #
+  # Ignoring image here keeps Terraform owning the service while the deploy
+  # command owns the image. Otherwise the next apply by anyone — for any
+  # unrelated GCP change — would read the deployed SHA tag as drift and revert
+  # the service to :latest, rolling production back.
+  lifecycle {
+    ignore_changes = [
+      template[0].containers[0].image,
+    ]
+  }
 }
 
 resource "google_cloud_run_v2_service_iam_member" "frontend_public" {
