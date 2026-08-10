@@ -1,13 +1,19 @@
+# No deploy-aws stage: AWS is applied by hand, for the Learner Lab credential
+# reasons documented above that section below.
 stages:
   - lint
   - test
   - build
-  - deploy-aws
   - deploy-gcp
 
 variables:
   AWS_REGION: us-east-1
   GCP_REGION: us-central1
+  # botocore refuses to construct a client without a region, and the Lambda
+  # modules build theirs at import time — so pytest fails at *collection*
+  # without this, before a single test runs. No credentials are needed: the
+  # tests stub every AWS call.
+  AWS_DEFAULT_REGION: us-east-1
 
 # ─── LINT ────────────────────────────────────────────────────────────────────
 
@@ -31,50 +37,71 @@ lint-backend:
   stage: lint
   image: python:3.11-slim
   script:
-    - echo "Backend lint placeholder - will run flake8 in Sprint 2"
+    - pip install --quiet flake8
+    - flake8 backend/ --count
+  only:
+    - merge_requests
+    - develop
+    - main
+
+# Catches malformed HCL, bad references and wrong attribute types before anyone
+# applies. Runs with -backend=false so it needs no credentials and never touches
+# remote state — which matters, since the whole team shares one state file.
+validate-terraform:
+  stage: lint
+  image:
+    name: hashicorp/terraform:1.9
+    entrypoint: [""]
+  parallel:
+    matrix:
+      - CLOUD: [aws, gcp]
+  script:
+    - cd infrastructure/$CLOUD/terraform
+    - terraform init -backend=false -input=false
+    - terraform validate
+    - terraform fmt -check -recursive
   only:
     - merge_requests
     - develop
     - main
 
 # ─── TEST ────────────────────────────────────────────────────────────────────
-# Sprint 1: stubs only — real test commands added in Sprint 2
+# 149 tests: 109 pytest across the five Lambda modules, 40 jest across the four
+# Cloud Function packages. Everything is stubbed at the boundary, so no test
+# needs cloud credentials or reaches a real AWS/GCP resource.
 
-test-auth:
+# The suites import the handler modules directly (`from register import ...`)
+# rather than by package path, so pytest has to run from inside the module
+# directory for the import to resolve — hence the cd. The matrix turns this into
+# one job per module, so a failure names the module in the pipeline view.
+test-backend:
   stage: test
   image: python:3.11-slim
+  parallel:
+    matrix:
+      - MODULE: [auth, appointments, services, feedback, notifications]
   script:
-    - echo "Auth tests placeholder - will run pytest in Sprint 2"
+    - pip install --quiet boto3 pytest
+    # feedback and notifications have no requirements.txt of their own; boto3
+    # and pytest above are all any of the five actually need.
+    - if [ -f "backend/$MODULE/requirements.txt" ]; then pip install --quiet -r "backend/$MODULE/requirements.txt"; fi
+    - cd "backend/$MODULE"
+    - python -m pytest "../../tests/$MODULE" -v
   only:
     - merge_requests
     - develop
     - main
 
-test-notifications:
-  stage: test
-  image: python:3.11-slim
-  script:
-    - echo "Notifications tests placeholder - will run pytest in Sprint 2"
-  only:
-    - merge_requests
-    - develop
-    - main
-
-test-chatbot:
+test-cloud-functions:
   stage: test
   image: node:18-alpine
+  parallel:
+    matrix:
+      - MODULE: [chatbot, messaging, analytics, appointments]
   script:
-    - echo "Chatbot tests placeholder - will run jest in Sprint 2"
-  only:
-    - merge_requests
-    - develop
-    - main
-
-test-api:
-  stage: test
-  image: python:3.11-slim
-  script:
-    - echo "API tests placeholder - will run pytest in Sprint 2"
+    - cd "$MODULE/functions"
+    - npm ci
+    - npx jest --ci
   only:
     - merge_requests
     - develop
@@ -103,34 +130,31 @@ build-frontend:
     - main
 
 # ─── DEPLOY AWS ──────────────────────────────────────────────────────────────
-# Sprint 1: stubs only — real deploy added in Sprint 3
-
-deploy-aws-infra:
-  stage: deploy-aws
-  image: python:3.11-slim
-  script:
-    - echo "AWS deploy placeholder - will run CloudFormation/Terraform in Sprint 3"
-  only:
-    - main
-
-deploy-lambda-functions:
-  stage: deploy-aws
-  image: python:3.11-slim
-  script:
-    - echo "Lambda deploy placeholder - will package and deploy functions in Sprint 3"
-  only:
-    - main
+# Deliberately manual — `terraform apply` from infrastructure/aws/terraform.
+#
+# This is a platform limit, not unfinished work. Automating it needs a durable
+# credential in GitLab, and AWS Academy Learner Lab offers neither route:
+#
+#   * its credentials are session tokens that expire in ~4 hours, so anything
+#     stored as a CI variable is dead before the next merge; and
+#   * the keyless federation used for GCP below requires creating an IAM
+#     identity provider and role, which Learner Lab forbids — the same
+#     restriction that makes every Lambda borrow the pre-existing LabRole
+#     (see data.aws_iam_role.lab_role in auth.tf).
+#
+# validate-terraform above still checks this tree on every merge request, which
+# is the part that can be automated without credentials.
 
 # ─── DEPLOY GCP ──────────────────────────────────────────────────────────────
-# Sprint 1: stubs only — real deploy added in Sprint 3
-
-deploy-gcp-infra:
-  stage: deploy-gcp
-  image: python:3.11-slim
-  script:
-    - echo "GCP infra deploy placeholder - will run Terraform in Sprint 3"
-  only:
-    - main
+# GCP infrastructure (Cloud Functions, Firestore, Pub/Sub, BigQuery) is also
+# applied manually from infrastructure/gcp/terraform. Keyless auth would make
+# automating it possible, but auto-applying Terraform on merge can destroy
+# resources on a bad plan — the safe shape is plan-on-MR plus a manual apply,
+# which is worth doing deliberately rather than late.
+#
+# The frontend container below *is* automated: it is additive, instantly
+# reversible by shifting traffic to the previous revision, and touches no
+# stateful resource.
 
 deploy-frontend-cloudrun:
   stage: deploy-gcp
