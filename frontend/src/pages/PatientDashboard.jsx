@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { apiError, appointmentAPI, communicationAPI, feedbackAPI, messagingAPI, servicesAPI } from '../services/api';
 import { getUser, isLoggedIn } from '../services/session';
@@ -33,7 +33,12 @@ function greeting() {
 export default function PatientDashboard() {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
-  const user = getUser();
+  // Memoised because getUser() decodes the token into a fresh object on every
+  // call. As a plain `const user = getUser()` it was a new reference each
+  // render, so loadMyConcerns (which depends on it) was rebuilt every render,
+  // which re-fired the mount effect below, which set state, which re-rendered —
+  // an endless services/appointments/communicationLogs request loop.
+  const user = useMemo(() => getUser(), []);
   const [services, setServices] = useState([]);
   const [appointments, setAppointments] = useState([]);
   // Preselects the service when arriving via a "Book this service" link
