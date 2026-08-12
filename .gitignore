@@ -22,9 +22,11 @@ out/
 aws-exports.js
 
 # GCP credentials
-*.json
-!package.json
-!tsconfig.json
+*credentials*.json
+*service-account*.json
+# Belt-and-braces: CI auth is keyless (Workload Identity Federation) and the Dal
+# org policy blocks key creation anyway, but don't let a key from elsewhere slip in.
+*-key.json
 
 # Terraform state
 **/.terraform/
@@ -60,3 +62,21 @@ venv/
 # Coverage
 coverage/
 .nyc_output/
+local_backend_override.tf
+
+# Terraform saved plan files (contain variable values)
+*.tfplan
+tfplan
+
+# gcloud functions deploy auto-generates this per-directory on first deploy
+.gcloudignore
+
+# Pytest
+.pytest_cache/
+
+# Database dumps and dated state backups — these leaked a live Google API key
+# and user records into git history once already. The existing *.tfstate.backup
+# rule missed a file named terraform.tfstate.backup-20260811-010053 because the
+# date suffix falls after "backup".
+backups/
+*.tfstate.backup*

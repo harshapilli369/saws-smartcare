@@ -5,6 +5,10 @@ terraform {
       source  = "hashicorp/aws"
       version = "~> 5.0"
     }
+    archive = {
+      source  = "hashicorp/archive"
+      version = "~> 2.4"
+    }
   }
   backend "s3" {
     bucket = "saws-terraform-state"
@@ -25,6 +29,18 @@ variable "environment" {
   default = "dev"
 }
 
+# Exact browser origins allowed to call the SAWS APIs (CORS allow-list). No
+# wildcard -- only the deployed frontend and local dev. Shared by both the auth
+# API (auth.tf) and the appointments API (appointments.tf) so they can't drift.
+variable "frontend_origins" {
+  description = "Browser origins permitted by CORS on both APIs."
+  type        = list(string)
+  default = [
+    "http://localhost:3000",
+    "https://saws-frontend-dev-hhuecvmxwq-uc.a.run.app",
+  ]
+}
+
 # ── Cognito ───────────────────────────────────────────────────────────────────
 resource "aws_cognito_user_pool" "saws" {
   name = "saws-user-pool-${var.environment}"
@@ -43,71 +59,13 @@ resource "aws_cognito_user_pool_client" "web" {
   name         = "saws-web-client"
   user_pool_id = aws_cognito_user_pool.saws.id
 
+  # ADMIN_USER_PASSWORD_AUTH lets the stage-1 Lambda verify credentials
+  # server-side (admin_initiate_auth) using its IAM role. The client-facing
+  # USER_PASSWORD_AUTH flow is intentionally NOT enabled, so a caller cannot
+  # authenticate directly against Cognito and obtain a token that bypasses MFA
+  # stages 2 & 3 -- every token must come through the full 3-stage API flow.
   explicit_auth_flows = [
-    "ALLOW_USER_PASSWORD_AUTH",
+    "ALLOW_ADMIN_USER_PASSWORD_AUTH",
     "ALLOW_REFRESH_TOKEN_AUTH",
   ]
-}
-
-# ── DynamoDB ──────────────────────────────────────────────────────────────────
-resource "aws_dynamodb_table" "users" {
-  name         = "saws-users-${var.environment}"
-  billing_mode = "PAY_PER_REQUEST"
-  hash_key     = "userId"
-
-  attribute {
-    name = "userId"
-    type = "S"
-  }
-}
-
-resource "aws_dynamodb_table" "appointments" {
-  name         = "saws-appointments-${var.environment}"
-  billing_mode = "PAY_PER_REQUEST"
-  hash_key     = "appointmentId"
-
-  attribute {
-    name = "appointmentId"
-    type = "S"
-  }
-
-  attribute {
-    name = "patientId"
-    type = "S"
-  }
-
-  global_secondary_index {
-    name            = "patientId-index"
-    hash_key        = "patientId"
-    projection_type = "ALL"
-  }
-}
-
-resource "aws_dynamodb_table" "services" {
-  name         = "saws-services-${var.environment}"
-  billing_mode = "PAY_PER_REQUEST"
-  hash_key     = "serviceId"
-
-  attribute {
-    name = "serviceId"
-    type = "S"
-  }
-}
-
-# ── SQS ───────────────────────────────────────────────────────────────────────
-resource "aws_sqs_queue" "appointments" {
-  name                       = "saws-appointment-queue-${var.environment}"
-  visibility_timeout_seconds = 60
-  message_retention_seconds  = 86400
-}
-
-# ── SNS ───────────────────────────────────────────────────────────────────────
-resource "aws_sns_topic" "notifications" {
-  name = "saws-notifications-${var.environment}"
-}
-
-resource "aws_sns_topic_subscription" "sqs_target" {
-  topic_arn = aws_sns_topic.notifications.arn
-  protocol  = "sqs"
-  endpoint  = aws_sqs_queue.appointments.arn
 }

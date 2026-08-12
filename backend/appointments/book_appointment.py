@@ -1,48 +1,84 @@
-import json
 import uuid
-import boto3
-from datetime import datetime
 
-dynamodb = boto3.resource('dynamodb')
-sqs = boto3.client('sqs')
+from boto3.dynamodb.conditions import Attr
 
-appointments_table = dynamodb.Table('saws-appointments')
-SQS_QUEUE_URL = 'https://sqs.us-east-1.amazonaws.com/<account-id>/saws-appointment-queue'
+from appointments_common import (
+    AuthorizationError,
+    ValidationError,
+    appointments_table,
+    enqueue_notification,
+    get_service_or_none,
+    now_iso,
+    parse_json_body,
+    require,
+    require_patient,
+    response,
+    validate_date,
+    validate_length,
+    validate_time,
+    write_log,
+)
+
+REQUIRED_FIELDS = ['serviceId', 'date', 'time']
+
+# A slot is taken while a request is outstanding or already accepted; REJECTED
+# and CANCELLED appointments release it again.
+BLOCKING_STATUSES = ('PENDING', 'APPROVED')
 
 
 def lambda_handler(event, context):
-    body = json.loads(event.get('body', '{}'))
-    patient_id = body.get('patientId')
-    service_id = body.get('serviceId')
-    appointment_date = body.get('date')
-    appointment_time = body.get('time')
+    try:
+        username = require_patient(event)
+    except AuthorizationError as exc:
+        return response(exc.status, exc.message)
 
-    if not all([patient_id, service_id, appointment_date, appointment_time]):
-        return _response(400, {'message': 'Missing required fields'})
+    try:
+        body = parse_json_body(event)
+        require(body, *REQUIRED_FIELDS)
+        service_id = validate_length(body['serviceId'], 'serviceId')
+        appt_date = validate_date(body['date'])
+        appt_time = validate_time(body['time'])
+    except ValidationError as exc:
+        return response(400, exc.message)
 
-    ref_code = str(uuid.uuid4())[:8].upper()
+    if get_service_or_none(service_id) is None:
+        return response(400, f'Service {service_id} does not exist')
+
+    if _slot_taken(service_id, appt_date, appt_time):
+        return response(409, f'That slot is already booked for {appt_date} at {appt_time}')
+
+    appointment_id = uuid.uuid4().hex[:8].upper()
+    timestamp = now_iso()
 
     appointments_table.put_item(Item={
-        'appointmentId': ref_code,
-        'patientId': patient_id,
+        'appointmentId': appointment_id,
+        'patientUsername': username,
         'serviceId': service_id,
-        'date': appointment_date,
-        'time': appointment_time,
+        'date': appt_date,
+        'time': appt_time,
         'status': 'PENDING',
-        'createdAt': datetime.utcnow().isoformat(),
+        'createdAt': timestamp,
+        'updatedAt': timestamp,
     })
 
-    sqs.send_message(
-        QueueUrl=SQS_QUEUE_URL,
-        MessageBody=json.dumps({'appointmentId': ref_code, 'patientId': patient_id, 'action': 'BOOK'}),
+    write_log(appointment_id, 'BOOK', username, f'Booked for {appt_date} {appt_time}')
+    enqueue_notification('BOOK', appointment_id, username)
+
+    return response(201, 'Appointment booked', {'appointmentId': appointment_id, 'status': 'PENDING'})
+
+
+def _slot_taken(service_id, appt_date, appt_time):
+    """True when this service already has a live appointment at this date/time.
+
+    A scan rather than a query: the table's key is appointmentId alone, so
+    there's no index to look date/time up by. Fine at course scale; a
+    serviceId-date GSI would be the fix if the table ever grows.
+    """
+    result = appointments_table.scan(
+        FilterExpression=Attr('serviceId').eq(service_id)
+        & Attr('date').eq(appt_date)
+        & Attr('time').eq(appt_time)
+        & Attr('status').is_in(list(BLOCKING_STATUSES)),
+        ProjectionExpression='appointmentId',
     )
-
-    return _response(201, {'message': 'Appointment booked', 'referenceCode': ref_code})
-
-
-def _response(status_code, body):
-    return {
-        'statusCode': status_code,
-        'headers': {'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*'},
-        'body': json.dumps(body),
-    }
+    return bool(result.get('Items'))

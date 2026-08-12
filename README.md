@@ -1,7 +1,7 @@
 # SmartCare Appointment and Wellness System (SAWS)
 
 **Course**: CSCI 5410/S26 — Dalhousie University  
-**Team Size**: ~6 Members  
+**Team Size**: ~7 Members  
 **Project Leader**: TA - Prashant Rawat
 
 ## Overview
@@ -13,6 +13,9 @@ SAWS is a cloud-native, serverless healthcare appointment and wellness platform 
 Multi-cloud deployment:
 - **AWS**: Authentication (Cognito), Lambda functions, DynamoDB, SQS, SNS
 - **GCP**: Dialogflow chatbot, Cloud Functions, Firestore, Pub/Sub, Cloud Run, Looker Studio
+
+See [docs/architecture/architecture-diagram.md](docs/architecture/architecture-diagram.md) for the
+full system diagram, including the two AWS→GCP cross-cloud mirrors (appointments and feedback).
 
 ## Modules
 
