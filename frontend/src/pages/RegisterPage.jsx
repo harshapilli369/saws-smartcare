@@ -50,7 +50,7 @@ export default function RegisterPage() {
         <p className="card-subtitle">You'll use these details across all 3 login stages.</p>
 
         {error && <div className="alert alert-error">{error}</div>}
-        {success && <div className="alert alert-success">Registration successful — redirecting to login…</div>}
+        {success && <div className="alert alert-success">Registration successful. Redirecting to login...</div>}
 
         {!success && (
           <form onSubmit={handleSubmit}>

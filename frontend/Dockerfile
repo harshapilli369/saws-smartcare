@@ -31,7 +31,7 @@ COPY --from=build /app/build /usr/share/nginx/html
 # Cloud Run's frontend service (infrastructure/gcp/terraform/main.tf) targets
 # container_port 8080, not nginx's default of 80.
 RUN sed -i 's/listen\s*80;/listen 8080;/' /etc/nginx/conf.d/default.conf
-# React Router routes (e.g. /feedback, /dashboard) aren't real files — nginx's
+# React Router routes (e.g. /feedback, /dashboard) aren't real files, so nginx's
 # default config 404s on them directly instead of handing off to index.html,
 # which only React Router can resolve. Fine for in-app clicks (client-side
 # nav never hits the server) but breaks every deep link and page refresh.

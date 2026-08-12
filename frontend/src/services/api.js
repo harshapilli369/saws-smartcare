@@ -64,9 +64,9 @@ export const feedbackAPI = {
   getAll: (serviceId) =>
     api.get('/feedback', { params: serviceId ? { serviceId } : {} }).then((res) => res.data),
 };
-
+// 
 // Messaging (Member 5): the concern form POSTs { patientId, concern, sessionId }
-// straight to the publishConcern Cloud Function — a per-deployment URL from the
+// straight to the publishConcern Cloud Function, a per-deployment URL from the
 // terraform output `publish_concern_url`, so it lives in .env, never in code.
 export const messagingAPI = {
   isConfigured: () => Boolean(PUBLISH_CONCERN_URL),
@@ -106,7 +106,7 @@ export const communicationAPI = {
           ...fromFirestoreFields(doc.fields),
         }))
       ),
-  // Reply half of the messaging loop (messaging/functions/post_reply.js) —
+  // Reply half of the messaging loop (messaging/functions/post_reply.js):
   // appends to the same concern document's `messages` array that getLogs
   // above already reads. concernId is the Firestore document id (getLogs'
   // `id` field), not the sessionId the concern was originally submitted with.

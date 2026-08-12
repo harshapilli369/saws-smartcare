@@ -23,6 +23,9 @@ def make_event(body, username='pat@example.com', groups='Patients'):
 @patch('book_appointment.write_log')
 @patch('book_appointment.appointments_table')
 def test_successful_booking_creates_pending_appointment(mock_table, mock_write_log, mock_enqueue, mock_service):
+    # No existing appointment at this slot -- an un-stubbed MagicMock scan()
+    # would otherwise look like a conflict and return 409.
+    mock_table.scan.return_value = {'Items': []}
     result = lambda_handler(make_event({'serviceId': 'svc-001', 'date': '2026-08-01', 'time': '10:00'}), None)
     body = json.loads(result['body'])
 
@@ -37,6 +40,19 @@ def test_successful_booking_creates_pending_appointment(mock_table, mock_write_l
 
     mock_write_log.assert_called_once()
     mock_enqueue.assert_called_once_with('BOOK', item['appointmentId'], 'pat@example.com')
+
+
+@patch('book_appointment.get_service_or_none', return_value={'serviceId': 'svc-001'})
+@patch('book_appointment.enqueue_notification')
+@patch('book_appointment.write_log')
+@patch('book_appointment.appointments_table')
+def test_double_booking_same_slot_returns_409(mock_table, mock_write_log, mock_enqueue, mock_service):
+    mock_table.scan.return_value = {'Items': [{'appointmentId': 'EXISTING'}]}
+    result = lambda_handler(make_event({'serviceId': 'svc-001', 'date': '2026-08-01', 'time': '10:00'}), None)
+
+    assert result['statusCode'] == 409
+    mock_table.put_item.assert_not_called()
+    mock_enqueue.assert_not_called()
 
 
 @patch('book_appointment.get_service_or_none', return_value={'serviceId': 'svc-001'})

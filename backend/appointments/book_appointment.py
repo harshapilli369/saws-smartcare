@@ -1,5 +1,7 @@
 import uuid
 
+from boto3.dynamodb.conditions import Attr
+
 from appointments_common import (
     AuthorizationError,
     ValidationError,
@@ -18,6 +20,10 @@ from appointments_common import (
 )
 
 REQUIRED_FIELDS = ['serviceId', 'date', 'time']
+
+# A slot is taken while a request is outstanding or already accepted; REJECTED
+# and CANCELLED appointments release it again.
+BLOCKING_STATUSES = ('PENDING', 'APPROVED')
 
 
 def lambda_handler(event, context):
@@ -38,6 +44,9 @@ def lambda_handler(event, context):
     if get_service_or_none(service_id) is None:
         return response(400, f'Service {service_id} does not exist')
 
+    if _slot_taken(service_id, appt_date, appt_time):
+        return response(409, f'That slot is already booked for {appt_date} at {appt_time}')
+
     appointment_id = uuid.uuid4().hex[:8].upper()
     timestamp = now_iso()
 
@@ -56,3 +65,20 @@ def lambda_handler(event, context):
     enqueue_notification('BOOK', appointment_id, username)
 
     return response(201, 'Appointment booked', {'appointmentId': appointment_id, 'status': 'PENDING'})
+
+
+def _slot_taken(service_id, appt_date, appt_time):
+    """True when this service already has a live appointment at this date/time.
+
+    A scan rather than a query: the table's key is appointmentId alone, so
+    there's no index to look date/time up by. Fine at course scale; a
+    serviceId-date GSI would be the fix if the table ever grows.
+    """
+    result = appointments_table.scan(
+        FilterExpression=Attr('serviceId').eq(service_id)
+        & Attr('date').eq(appt_date)
+        & Attr('time').eq(appt_time)
+        & Attr('status').is_in(list(BLOCKING_STATUSES)),
+        ProjectionExpression='appointmentId',
+    )
+    return bool(result.get('Items'))

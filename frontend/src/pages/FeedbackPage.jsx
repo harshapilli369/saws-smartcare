@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom';
 import { feedbackAPI, servicesAPI } from '../services/api';
 import { getRole } from '../services/session';
 
-// Feedback rows only carry serviceId + a raw ISO timestamp — resolve the
+// Feedback rows only carry serviceId + a raw ISO timestamp, so resolve the
 // former against the services list and make the latter human-readable
 // rather than rendering API internals straight to the page.
 function formatDate(iso) {
@@ -56,7 +56,7 @@ export default function FeedbackPage() {
         {feedback === null ? (
           <p className="card-subtitle">Loading…</p>
         ) : failed ? (
-          <div className="alert alert-error">Feedback service is unreachable right now — try again later.</div>
+          <div className="alert alert-error">Feedback service is unreachable right now. Try again later.</div>
         ) : feedback.length === 0 ? (
           <p className="card-subtitle">No feedback submitted yet.</p>
         ) : (

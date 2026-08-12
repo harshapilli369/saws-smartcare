@@ -127,9 +127,12 @@ resource "aws_apigatewayv2_api" "appointments" {
   name          = "saws-appointments-api-${var.environment}"
   protocol_type = "HTTP"
 
+  # PUT is here for services.tf's `PUT /services/{serviceId}` -- without it the
+  # browser's preflight for that route comes back with no CORS headers at all
+  # and the coordinator's save-service request fails as net::ERR_FAILED.
   cors_configuration {
     allow_origins = var.frontend_origins
-    allow_methods = ["GET", "POST", "PATCH", "OPTIONS"]
+    allow_methods = ["GET", "POST", "PUT", "PATCH", "OPTIONS"]
     allow_headers = ["content-type", "authorization"]
   }
 }

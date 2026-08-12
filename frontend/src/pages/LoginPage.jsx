@@ -53,7 +53,7 @@ export default function LoginPage() {
       const data = await authAPI.loginStage3({ sessionId: session.sessionId, cipherAnswer: formData.cipherAnswer });
       // Backend returns the raw Cognito group name (plural: "Patients" /
       // "Coordinators"), but the API contract and every role check in this
-      // app (App.js, Navbar.jsx) use the singular form — normalize once here
+      // app (App.js, Navbar.jsx) use the singular form, so normalize once here
       // so nothing downstream has to know about the mismatch.
       const role = (data.role || '').replace(/s$/, '');
       localStorage.setItem('idToken', data.idToken);
@@ -72,7 +72,7 @@ export default function LoginPage() {
     <div className="page page-center">
       <div className="card">
         <h2 className="card-title">Sign in</h2>
-        <p className="card-subtitle">Stage {stage} of 3 — sequential multi-factor authentication</p>
+        <p className="card-subtitle">Stage {stage} of 3 · sequential multi-factor authentication</p>
 
         <div className="stepper">
           <Dot n={1} stage={stage} label="Password" />
@@ -115,10 +115,10 @@ export default function LoginPage() {
         {stage === 3 && (
           <form onSubmit={handleStage3}>
             <div className="field">
-              <label>Security check — solve your clue</label>
+              <label>Security check: solve your clue</label>
               <div className="cipher-clue">{session.cipherClue}</div>
               <p className="field-hint" style={{ marginTop: 0 }}>
-                Hint: shift each letter back {session.caesarShift} place{session.caesarShift === 1 ? '' : 's'} in the alphabet — that spells your healthcare code word.
+                Hint: shift each letter back {session.caesarShift} place{session.caesarShift === 1 ? '' : 's'} in the alphabet, and that spells your healthcare code word.
               </p>
               <input placeholder="Enter your healthcare code word" onChange={update('cipherAnswer')} required />
             </div>

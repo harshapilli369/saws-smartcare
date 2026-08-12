@@ -413,7 +413,7 @@ a {
 
 /* Feedback tiles reuse .tile but need more room than a service description:
    the quote is the main content (full-size, dark, breathing room below it)
-   and the service/date line is secondary — .tile p alone gives both the
+   and the service/date line is secondary, but .tile p alone gives both the
    same small muted style with zero gap, which reads as one run-on line. */
 .tile .feedback-quote {
   color: var(--color-text);

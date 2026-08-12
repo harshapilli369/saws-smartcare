@@ -3,13 +3,13 @@
 # Used by .gitlab-ci.yml's deploy-frontend-cloudrun job instead of building
 # with Docker on the runner: Docker-in-Docker needs a privileged runner, which
 # shared GitLab runners generally don't allow. Here the runner only needs the
-# gcloud CLI — the image build happens inside GCP.
+# gcloud CLI, and the image build happens inside GCP.
 #
 # Every REACT_APP_* value has to arrive as a --build-arg: Create React App
 # inlines them into the JS bundle at build time (frontend/Dockerfile), they are
 # not runtime env vars, and .dockerignore keeps .env files out of the build
 # context. A missing one still builds and deploys cleanly, then fails every API
-# call in production — so build-frontend-image below fails fast instead.
+# call in production, so build-frontend-image below fails fast instead.
 
 substitutions:
   _TAG: latest
@@ -24,7 +24,7 @@ substitutions:
 
 steps:
   # Fail before a 3-minute build if a CI variable is missing. _DF_AGENT_ID and
-  # _POST_REPLY_URL are deliberately allowed to be empty — the chatbot widget
+  # _POST_REPLY_URL are deliberately allowed to be empty: the chatbot widget
   # and the reply form both feature-detect and render nothing when unset.
   - id: check-build-args
     name: gcr.io/cloud-builders/gcloud
@@ -57,7 +57,7 @@ steps:
 
   # The AWS endpoints come from a Learner Lab, whose API Gateway ids change
   # whenever the lab session rotates. A stale one still builds and deploys
-  # cleanly and then 404s every services/feedback call in production — which is
+  # cleanly and then 404s every services/feedback call in production, which is
   # exactly what happened on the first automated deploy. Probe them here so a
   # rotated endpoint fails the build with a clear message instead of shipping.
   - id: check-api-endpoints
@@ -115,7 +115,7 @@ steps:
       - .
 
   # Confirm the endpoints actually landed in the bundle rather than trusting a
-  # green build — an empty --build-arg produces a valid image whose JS contains
+  # green build: an empty --build-arg produces a valid image whose JS contains
   # "undefined" for that endpoint.
   - id: verify-bundle
     name: gcr.io/cloud-builders/docker
@@ -126,7 +126,7 @@ steps:
         set -e
         docker run --rm --entrypoint sh gcr.io/$PROJECT_ID/saws-frontend:${_TAG} -c \
           "grep -q 'execute-api' /usr/share/nginx/html/static/js/main.*.js" \
-          || { echo "Bundle has no API Gateway endpoint — a build arg was empty."; exit 1; }
+          || { echo "Bundle has no API Gateway endpoint: a build arg was empty."; exit 1; }
         echo "Bundle contains the expected API endpoints."
 
 images:
