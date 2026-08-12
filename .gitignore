@@ -73,3 +73,10 @@ tfplan
 
 # Pytest
 .pytest_cache/
+
+# Database dumps and dated state backups — these leaked a live Google API key
+# and user records into git history once already. The existing *.tfstate.backup
+# rule missed a file named terraform.tfstate.backup-20260811-010053 because the
+# date suffix falls after "backup".
+backups/
+*.tfstate.backup*
