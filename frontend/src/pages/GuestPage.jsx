@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom';
 import { feedbackAPI, servicesAPI } from '../services/api';
 import ChatbotWidget from '../components/ChatbotWidget';
 
-// Feedback rows only carry serviceId + a raw ISO timestamp — resolve the
+// Feedback rows only carry serviceId + a raw ISO timestamp, so resolve the
 // former against the services list and make the latter human-readable
 // rather than rendering API internals straight to the page.
 function formatDate(iso) {
@@ -44,7 +44,7 @@ export default function GuestPage() {
             <h1>SmartCare Appointment and Wellness System</h1>
             <p className="lede">
               The serverless platform designed for modern healthcare. Streamline patient intake, automate
-              scheduling, and focus on what matters most — patient wellness.
+              scheduling, and focus on what matters most: patient wellness.
             </p>
             <div className="hero-actions" style={{ justifyContent: 'flex-start' }}>
               <Link to="/login">
@@ -60,14 +60,14 @@ export default function GuestPage() {
               <span className="float-card-icon">🩺</span>
               <div>
                 <div className="float-card-label">Services offered</div>
-                <div className="float-card-value">{services && services.length > 0 ? services.length : '—'}</div>
+                <div className="float-card-value">{services && services.length > 0 ? services.length : '-'}</div>
               </div>
             </div>
             <div className="float-card br">
               <span className="float-card-icon">💬</span>
               <div>
                 <div className="float-card-label">Patient reviews</div>
-                <div className="float-card-value">{feedback && feedback.length > 0 ? feedback.length : '—'}</div>
+                <div className="float-card-value">{feedback && feedback.length > 0 ? feedback.length : '-'}</div>
               </div>
             </div>
           </div>
@@ -77,7 +77,7 @@ export default function GuestPage() {
           <div className="feature-head">
             <h2>Discover our serverless healthcare platform in action</h2>
             <p>
-              SAWS integrates seamlessly into your care journey — a unified space for appointment booking,
+              SAWS integrates seamlessly into your care journey: a unified space for appointment booking,
               coordinator messaging, and patient feedback with zero server overhead.
             </p>
           </div>
@@ -91,7 +91,7 @@ export default function GuestPage() {
             </div>
             <div className="tile">
               <h3>🔐 3-stage secure login</h3>
-              <p>Password, security question, and cipher challenge — your records stay yours.</p>
+              <p>Password, security question, and cipher challenge. Your records stay yours.</p>
               <p className="section" style={{ marginTop: '0.9rem' }}>
                 <span className="status open">● Multi-factor authentication active</span>
               </p>
@@ -99,7 +99,7 @@ export default function GuestPage() {
             <div className="tile">
               <h3>🤖 AI virtual assistant</h3>
               <p>
-                Navigation help, FAQs, wellness inquiries, and appointment lookup by reference code — right
+                Navigation help, FAQs, wellness inquiries, and appointment lookup by reference code, right
                 from the chat widget.
               </p>
             </div>
@@ -118,7 +118,7 @@ export default function GuestPage() {
           {services === null ? (
             <p className="card-subtitle">Loading services…</p>
           ) : services.length === 0 ? (
-            <p className="card-subtitle">Service list is unavailable right now — check back soon.</p>
+            <p className="card-subtitle">Service list is unavailable right now. Check back soon.</p>
           ) : (
             <div className="grid">
               {services.map((s) => (
@@ -150,7 +150,7 @@ export default function GuestPage() {
             <p className="card-subtitle">Loading feedback…</p>
           ) : feedback.length === 0 ? (
             <p className="card-subtitle">
-              No feedback to show yet — see the <Link to="/feedback">feedback page</Link> later.
+              No feedback to show yet. See the <Link to="/feedback">feedback page</Link> later.
             </p>
           ) : (
             <div className="grid">

@@ -28,7 +28,7 @@ export default function ProfilePage() {
     authAPI
       .getProfile(getIdToken())
       .then((data) => setRoles(data.roles || []))
-      .catch(() => setError('Could not reach the auth service for a live role check — showing your session info instead.'));
+      .catch(() => setError('Could not reach the auth service for a live role check, showing your session info instead.'));
 
     if (role === 'Patient') {
       servicesAPI
@@ -84,16 +84,16 @@ export default function ProfilePage() {
         <h3 style={{ fontSize: '1.05rem', marginBottom: '0.75rem' }}>Account</h3>
         <div className="field">
           <label>Email</label>
-          <p style={{ margin: 0 }}>{user.email || '—'}</p>
+          <p style={{ margin: 0 }}>{user.email || '-'}</p>
         </div>
         <div className="field">
           <label>Role</label>
-          <p style={{ margin: 0 }}>{role || '—'}</p>
+          <p style={{ margin: 0 }}>{role || '-'}</p>
         </div>
         {roles && (
           <div className="field">
             <label>Cognito groups (live, via /auth/me)</label>
-            <p style={{ margin: 0 }}>{roles.length > 0 ? roles.join(', ') : '—'}</p>
+            <p style={{ margin: 0 }}>{roles.length > 0 ? roles.join(', ') : '-'}</p>
           </div>
         )}
 
